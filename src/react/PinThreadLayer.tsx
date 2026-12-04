@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { anchorFromPoint, pinPosition, type PinPosition } from '../core/anchor';
+import {
+  DEFAULT_ANCHOR_ATTRIBUTES,
+  anchorFromPoint,
+  pinPosition,
+  type PinPosition,
+} from '../core/anchor';
 import { colorFor, initials } from '../core/avatar';
 import { captureContext } from '../core/context';
 import { DEFAULT_DOCK_STORAGE_KEY } from '../core/dock';
@@ -145,6 +150,25 @@ export function PinThreadLayer(props: PinThreadLayerProps) {
   return <Layer {...props} />;
 }
 
+interface HoverTarget {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly label: string;
+}
+
+/** A short name for the hover label: <tag> plus the first identifying attribute (or aria-label). */
+function elementLabel(el: Element, attributes: readonly string[]): string {
+  const tag = el.tagName.toLowerCase();
+  for (const attr of attributes) {
+    const value = el.getAttribute(attr);
+    if (value) return `${tag} · ${value.slice(0, 40)}`;
+  }
+  const aria = el.getAttribute('aria-label');
+  return aria ? `${tag} · ${aria.slice(0, 40)}` : tag;
+}
+
 interface Draft {
   readonly anchor: PinAnchor;
   readonly context: ThreadContext | null;
@@ -181,6 +205,7 @@ function Layer(props: PinThreadLayerProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [filter, setFilter] = useState<ThreadFilter>('all');
   const [now, setNow] = useState(() => Date.now());
+  const [hover, setHover] = useState<HoverTarget | null>(null);
   const inflight = useRef(0);
 
   const onErrorRef = useRef(onError);
@@ -302,9 +327,38 @@ function Layer(props: PinThreadLayerProps) {
       setDraft({ anchor, context });
       setCommenting(false);
     };
+    // Hover highlight (like a picker): outline + tint + a small label on the element under the pointer.
+    let frame = 0;
+    let last: { x: number; y: number } | null = null;
+    const labels = anchorAttributes ?? DEFAULT_ANCHOR_ATTRIBUTES;
+    const measure = () => {
+      frame = 0;
+      if (!last) return;
+      const el = document.elementFromPoint(last.x, last.y);
+      if (!el || rootEl.contains(el)) {
+        setHover(null);
+        return;
+      }
+      const rect = el.getBoundingClientRect();
+      setHover({
+        x: rect.left + window.scrollX,
+        y: rect.top + window.scrollY,
+        width: rect.width,
+        height: rect.height,
+        label: elementLabel(el, labels),
+      });
+    };
+    const onMove = (event: MouseEvent) => {
+      last = { x: event.clientX, y: event.clientY };
+      if (!frame) frame = window.requestAnimationFrame(measure);
+    };
+    document.addEventListener('mousemove', onMove, true);
     document.addEventListener('click', onClick, true);
     return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      setHover(null);
       document.documentElement.classList.remove('pt-commenting');
+      document.removeEventListener('mousemove', onMove, true);
       document.removeEventListener('click', onClick, true);
     };
   }, [commenting, rootEl, anchorAttributes, route, app, scrubber, extendContext, report]);
@@ -512,7 +566,8 @@ function Layer(props: PinThreadLayerProps) {
   if (!rootEl) return null;
 
   const canComment = user !== null;
-  const hidden = dock.mode === 'hidden';
+  // Pins, threads and the list are only on screen in the FULL mode: minimised and hidden leave the app completely free.
+  const full = dock.mode === 'full';
   const draftPos = draft ? pinPosition(draft.anchor, document) : null;
   const selectedPos = selected
     ? (positions.get(selected.id) ?? pinPosition(selected.anchor, document))
@@ -521,7 +576,22 @@ function Layer(props: PinThreadLayerProps) {
 
   return createPortal(
     <>
-      {!hidden &&
+      {full && commenting && hover && (
+        <div
+          className="pt-hover"
+          data-testid="pt-hover"
+          style={{ left: hover.x, top: hover.y, width: hover.width, height: hover.height }}
+        >
+          <span
+            className="pt-hover-label"
+            style={hover.y < window.scrollY + 28 ? { top: '100%' } : undefined}
+          >
+            {hover.label}
+          </span>
+        </div>
+      )}
+
+      {full &&
         pinned.map((thread) => {
           const pos = positions.get(thread.id);
           if (!pos) return null;
@@ -556,7 +626,7 @@ function Layer(props: PinThreadLayerProps) {
           );
         })}
 
-      {!hidden && draft && draftPos && (
+      {full && draft && draftPos && (
         <>
           <span className="pt-pin" data-draft="true" style={{ left: draftPos.x, top: draftPos.y }}>
             <span className="pt-pin-face">+</span>
@@ -569,7 +639,7 @@ function Layer(props: PinThreadLayerProps) {
         </>
       )}
 
-      {!hidden && selected && selectedPos && (
+      {full && selected && selectedPos && (
         <ThreadPopover
           thread={selected}
           user={user}
@@ -588,7 +658,7 @@ function Layer(props: PinThreadLayerProps) {
         />
       )}
 
-      {!hidden && sidebarOpen && (
+      {full && sidebarOpen && (
         <Sidebar
           threads={threads}
           detachedIds={detachedIds}

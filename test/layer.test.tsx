@@ -86,7 +86,15 @@ function memoryStorage(initial: PinThread[] = []) {
   return api as typeof api & StorageAdapter;
 }
 
+const FULL = JSON.stringify({
+  mode: 'full',
+  corner: 'bottom-center',
+  minimisedCorner: 'bottom-right',
+});
+
 beforeEach(() => {
+  window.localStorage.clear();
+  window.localStorage.setItem('pinthread:dock', FULL);
   document.body.innerHTML =
     '<main><div data-testid="price" id="price">Price</div><p id="other">Other</p></main>';
   rect(document.getElementById('price')!, { left: 100, top: 100, width: 200, height: 40 });
@@ -593,5 +601,81 @@ describe('PinThreadLayer', () => {
     await user.click(toggle);
     expect(within(pop).getByTestId('pt-context-body')).toHaveTextContent('#price');
     expect(within(pop).queryByRole('button', { name: /Copy for AI/ })).not.toBeInTheDocument();
+  });
+
+  it('starts MINIMISED: no pins or threads on screen, only the pill with the open count; expanding shows them', async () => {
+    window.localStorage.clear();
+    const { user } = setup(memoryStorage([thread('a', 1)]));
+    const pill = await screen.findByRole('button', {
+      name: /^Expand comments control, 1 open thread/,
+    });
+    expect(screen.queryByRole('button', { name: 'Open thread 1' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('toolbar', { name: 'Comments control' })).not.toBeInTheDocument();
+    await user.click(pill);
+    expect(await screen.findByRole('button', { name: 'Open thread 1' })).toBeInTheDocument();
+  });
+
+  it('the comment chord from MINIMISED expands the control and starts comment mode', async () => {
+    window.localStorage.clear();
+    const { user } = setup(memoryStorage());
+    await screen.findByRole('button', { name: /^Expand comments control/ });
+    await user.keyboard('{Control>}{Shift>}c{/Shift}{/Control}');
+    expect(await screen.findByRole('toolbar', { name: 'Comments control' })).toBeInTheDocument();
+    expect(document.documentElement).toHaveClass('pt-commenting');
+  });
+
+  it('comment mode highlights the element under the pointer with a label, follows it, and Esc cancels', async () => {
+    const { user } = setup(memoryStorage());
+    await screen.findByRole('toolbar', { name: 'Comments control' });
+    expect(screen.queryByTestId('pt-hover')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Comment' }));
+    const price = document.getElementById('price')!;
+    const other = document.getElementById('other')!;
+    // jsdom has no layout hit-testing: provide it
+    const at = vi.fn<(x: number, y: number) => Element | null>();
+    Object.defineProperty(document, 'elementFromPoint', {
+      value: at,
+      configurable: true,
+      writable: true,
+    });
+    at.mockReturnValue(price);
+    await user.pointer({ target: price, coords: { clientX: 150, clientY: 120 } });
+    const hover = await screen.findByTestId('pt-hover');
+    expect(hover).toHaveTextContent('div · price');
+    expect(hover).toHaveStyle({ left: '100px', top: '100px', width: '200px', height: '40px' });
+    at.mockReturnValue(other);
+    await user.pointer({ target: other, coords: { clientX: 150, clientY: 310 } });
+    await waitFor(() => expect(screen.getByTestId('pt-hover')).toHaveTextContent('p · other'));
+    expect(screen.getByTestId('pt-hover')).toHaveStyle({
+      top: '300px',
+      width: '200px',
+      height: '20px',
+    });
+    await user.keyboard('{Escape}');
+    expect(screen.queryByTestId('pt-hover')).not.toBeInTheDocument();
+    expect(document.documentElement).not.toHaveClass('pt-commenting');
+    Reflect.deleteProperty(document, 'elementFromPoint');
+  });
+
+  it('shows external links (a tracker ticket) in the popover header, http(s) only', async () => {
+    const linked = thread('a', 1, {
+      externalLinks: [
+        {
+          label: 'TICKET-1',
+          url: 'https://tracker.example.com/browse/TICKET-1?focusedCommentId=9',
+        },
+        { label: 'evil', url: 'javascript:alert(1)' },
+      ],
+    });
+    const { user } = setup(memoryStorage([linked]));
+    await user.click(await screen.findByRole('button', { name: 'Open thread 1' }));
+    const pop = await screen.findByTestId('pt-popover');
+    const link = within(pop).getByRole('link', { name: 'TICKET-1' });
+    expect(link).toHaveAttribute(
+      'href',
+      'https://tracker.example.com/browse/TICKET-1?focusedCommentId=9',
+    );
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(within(pop).queryByRole('link', { name: 'evil' })).not.toBeInTheDocument();
   });
 });

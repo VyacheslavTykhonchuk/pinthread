@@ -69,11 +69,15 @@ Mount it once. Changing `pageKey` loads that page's threads (use the route, or a
 
 ### The floating control
 
-One control, three modes the user switches between and the library remembers: **full** (comment mode, threads, resolved switch, settings), **minimised** (a small pill with the open count) and **hidden** (nothing on screen, brought back by the cycle chord). It is draggable and snaps to a corner.
+One control, three modes the user switches between and the library remembers (default **minimised**, so the app stays free until someone expands it; pins and threads are only on screen in **full**): **full** (comment mode, threads, resolved switch, settings), **minimised** (a small pill with the open count) and **hidden** (nothing on screen, brought back by the cycle chord). It is draggable and snaps to a corner.
 
 ### Events
 
 `thread.created`, `comment.added`, `comment.edited`, `comment.deleted`, `thread.deleted`, `thread.status_changed` (`from`, `to`). Each carries the new state of the thread. A handler that throws or rejects is reported to `onError` and never undoes the action. This is the place for side effects (notify a chat, mirror to an issue tracker). If your storage backend does it server-side, you do not need `onEvent` at all.
+
+In comment mode the element under the pointer is highlighted (outline, tint and a small label with its name); click to drop the pin on it, Esc cancels.
+
+Threads can carry `externalLinks` (for example the tracker ticket a thread was mirrored to); the popover header shows them as links (http and https only).
 
 ## Context for every thread
 

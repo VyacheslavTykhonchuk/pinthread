@@ -6,7 +6,7 @@ function Box({ top, height }: { top: number; height: number }) {
   return (
     <div
       ref={(el) => {
-        fit.ref.current = el;
+        (fit.ref as { current: HTMLDivElement | null }).current = el;
         if (el) {
           const shift = fit.shift;
           el.getBoundingClientRect = () =>

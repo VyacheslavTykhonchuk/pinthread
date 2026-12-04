@@ -1,6 +1,6 @@
 {
   "name": "pinthread",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Figma-style comment pins and threads for any React page. Self-hosted: bring your own storage.",
   "license": "MIT",
   "type": "module",

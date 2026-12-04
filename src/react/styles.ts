@@ -19,6 +19,8 @@ export const CSS = `
 html.pt-commenting,html.pt-commenting *{cursor:crosshair !important}
 .pt-fixed{position:fixed;z-index:2147483001}
 
+.pt-hover{position:absolute;pointer-events:none;border:2px solid var(--pt-accent);border-radius:4px;background:color-mix(in srgb,var(--pt-accent) 10%,transparent);z-index:2147483000}
+.pt-hover-label{position:absolute;left:-2px;bottom:100%;margin-bottom:2px;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--pt-accent);color:var(--pt-accent-fg);font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 6px;border-radius:4px}
 .pt-pin{position:absolute;width:34px;height:34px;margin:-34px 0 0 -17px;padding:0;border:0;background:transparent;filter:drop-shadow(0 4px 8px rgba(0,0,0,.28));transform-origin:50% 100%}
 .pt-pin-face{display:flex;width:34px;height:34px;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:700;border-radius:17px 17px 17px 3px;border:2px solid var(--pt-pin-ring);overflow:hidden}
 .pt-pin-face img{width:100%;height:100%;object-fit:cover}
@@ -29,13 +31,17 @@ html.pt-commenting,html.pt-commenting *{cursor:crosshair !important}
 .pt-pin[data-status="fix_ready"] .pt-pin-badge{background:var(--pt-ok);color:var(--pt-bg)}
 
 .pt-pop{position:absolute;width:400px;background:var(--pt-bg);border:1px solid var(--pt-border);border-radius:16px;box-shadow:var(--pt-shadow);z-index:2147483002}
-.pt-pop-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--pt-border)}
-.pt-pop-title{display:flex;align-items:center;gap:8px;font-weight:700}
+.pt-pop-head{display:flex;align-items:center;padding:12px 14px;border-bottom:1px solid var(--pt-border)}
+.pt-pop-title{display:flex;align-items:center;gap:8px;font-weight:700;flex:none}
 .pt-nav{display:flex;gap:2px;margin-right:2px}
 .pt-nav .pt-icon-btn{font-size:20px}
 .pt-nav .pt-icon-btn:disabled{opacity:.35;cursor:default}
+.pt-links{display:flex;gap:6px;margin-left:auto;margin-right:8px;min-width:0}
+.pt-extlink{font-size:12px;font-weight:600;color:var(--pt-accent);text-decoration:none;border:1px solid var(--pt-border);border-radius:999px;padding:1px 8px;white-space:nowrap}
+.pt-extlink:hover{background:var(--pt-bg-soft)}
 .pt-pos{font-size:12px;font-weight:500;color:var(--pt-muted)}
-.pt-pop-actions{display:flex;gap:6px;align-items:center}
+.pt-pop-actions{display:flex;gap:6px;align-items:center;margin-left:auto}
+.pt-links+.pt-pop-actions{margin-left:0}
 .pt-btn{height:28px;padding:0 12px;border-radius:14px;border:1px solid var(--pt-border);background:var(--pt-bg);color:var(--pt-fg);font-size:13px;font-weight:600}
 .pt-btn[data-variant="ok"]{border-color:var(--pt-ok);background:var(--pt-ok-bg);color:var(--pt-ok)}
 .pt-btn[data-variant="primary"]{border-color:var(--pt-accent);background:var(--pt-accent);color:var(--pt-accent-fg)}

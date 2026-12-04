@@ -189,6 +189,23 @@ export function ThreadPopover({
             {STATUS_LABEL[thread.status]}
           </span>
         </span>
+        {thread.externalLinks && thread.externalLinks.some((l) => /^https?:\/\//.test(l.url)) && (
+          <span className="pt-links" data-testid="pt-links">
+            {thread.externalLinks
+              .filter((l) => /^https?:\/\//.test(l.url))
+              .map((l) => (
+                <a
+                  key={l.url}
+                  className="pt-extlink"
+                  href={l.url}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                >
+                  {l.label}
+                </a>
+              ))}
+          </span>
+        )}
         <div className="pt-pop-actions">
           {user && (
             <button

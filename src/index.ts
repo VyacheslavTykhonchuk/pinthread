@@ -28,6 +28,7 @@ export type {
   AppInfo,
   BoundingBox,
   CreateThreadInput,
+  ExternalLink,
   IdentityAdapter,
   PinAnchor,
   PinArtifact,

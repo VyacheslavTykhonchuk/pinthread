@@ -82,6 +82,14 @@ export interface PinArtifact {
   readonly label?: string;
 }
 
+/** A link to the thread in another system (a tracker ticket or comment). Set by the adapter or a side effect. */
+export interface ExternalLink {
+  /** Short text, for example a ticket key. */
+  readonly label: string;
+  /** http(s) only; anything else is not rendered as a link. */
+  readonly url: string;
+}
+
 /** A system line in the thread: who changed the status to what. Rendered as a quiet event row, not a comment. */
 export interface PinStatusEvent {
   readonly status: ThreadStatus;
@@ -121,6 +129,8 @@ export interface PinThread {
   /** Artifacts of the latest `fix_ready` report (PR, commit, deploy, screenshots). */
   readonly artifacts?: readonly PinArtifact[];
   readonly context?: ThreadContext;
+  /** Links shown in the popover header, for example the tracker ticket this thread was mirrored to. */
+  readonly externalLinks?: readonly ExternalLink[];
   readonly resolvedBy?: PinUser;
   readonly resolvedAt?: string;
   readonly createdAt: string;

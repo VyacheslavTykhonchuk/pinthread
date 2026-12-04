@@ -41,8 +41,9 @@ export const DOCK_CORNERS: readonly DockCorner[] = [
   'bottom-center',
   'bottom-right',
 ];
+// Minimised by default: the app stays fully usable (no pins, no threads on screen) until the user expands the control.
 export const DEFAULT_DOCK_STATE: DockState = {
-  mode: 'full',
+  mode: 'minimised',
   corner: 'bottom-center',
   minimisedCorner: 'bottom-right',
 };
