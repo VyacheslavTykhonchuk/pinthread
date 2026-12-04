@@ -87,7 +87,7 @@ export interface PinThreadLayerProps {
   readonly renderSettings?: (close: () => void) => React.ReactNode;
 }
 
-const POPOVER_WIDTH = 352;
+const POPOVER_WIDTH = 400;
 let tempSeq = 0;
 const tempId = (prefix: string): string => `tmp-${prefix}-${++tempSeq}`;
 
@@ -309,6 +309,31 @@ function Layer(props: PinThreadLayerProps) {
     [threads, showResolved, detachedIds],
   );
 
+  // Prev / next between the pins of this page (the ones drawn on screen), in pin-number order.
+  const navOrder = useMemo(() => [...pinned].sort((a, b) => a.number - b.number), [pinned]);
+  const navIndex = selected ? navOrder.findIndex((t) => t.id === selected.id) : -1;
+  const goTo = useCallback(
+    (thread: PinThread | undefined) => {
+      if (!thread) return;
+      setSelectedId(thread.id);
+      setDraft(null);
+      const pos = positions.get(thread.id);
+      if (
+        pos &&
+        !pos.detached &&
+        (pos.y < window.scrollY + 80 || pos.y > window.scrollY + window.innerHeight - 120)
+      ) {
+        window.scrollTo({ top: Math.max(0, pos.y - 200), behavior: 'smooth' });
+      }
+    },
+    [positions],
+  );
+  const goPrev = navIndex > 0 ? () => goTo(navOrder[navIndex - 1]) : undefined;
+  const goNext =
+    navIndex >= 0 && navIndex < navOrder.length - 1
+      ? () => goTo(navOrder[navIndex + 1])
+      : undefined;
+
   const create = async (body: string) => {
     if (!draft || !user) return;
     const provisional: PinThread = {
@@ -423,6 +448,30 @@ function Layer(props: PinThreadLayerProps) {
       window.scrollTo({ top: Math.max(0, pos.y - 160), behavior: 'smooth' });
   };
 
+  // With a thread open: [ and ] jump to the previous / next pin, R resolves or reopens (never while typing in a field).
+  useEffect(() => {
+    if (!selected) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) return;
+      if (event.key === '[' && goPrev) {
+        event.preventDefault();
+        goPrev();
+      } else if (event.key === ']' && goNext) {
+        event.preventDefault();
+        goNext();
+      } else if (event.key.toLowerCase() === 'r' && user) {
+        event.preventDefault();
+        void setStatus(selected, selected.status === 'resolved' ? 'open' : 'resolved').catch(
+          (e: unknown) => report(e, 'status'),
+        );
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+    // setStatus closes over fresh state each render, so the listener is re-bound with it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, goPrev, goNext, user, report]);
+
   if (!rootEl) return null;
 
   const canComment = user !== null;
@@ -511,6 +560,9 @@ function Layer(props: PinThreadLayerProps) {
           now={now}
           style={popoverStyle(selectedPos)}
           aiLoop={aiLoop}
+          {...(navIndex >= 0 ? { position: { index: navIndex, total: navOrder.length } } : {})}
+          {...(goPrev ? { onPrev: goPrev } : {})}
+          {...(goNext ? { onNext: goNext } : {})}
           footer={renderFooter?.(selected)}
           onClose={() => setSelectedId(null)}
           onReply={(body) => reply(selected, body)}

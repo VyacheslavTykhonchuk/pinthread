@@ -530,4 +530,68 @@ describe('PinThreadLayer', () => {
     const side = await screen.findByTestId('pt-sidebar');
     expect(within(side).queryByRole('button', { name: 'Fix ready' })).not.toBeInTheDocument();
   });
+
+  it('moves between pins from inside the popover: arrows, Alt+Arrow while typing, and [ ] keys', async () => {
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<div data-testid="second" id="second">Second</div>',
+    );
+    rect(document.getElementById('second')!, { left: 100, top: 400, width: 200, height: 40 });
+    const t2 = thread('b', 2, {
+      anchor: { selector: '#second', offsetX: 0.5, offsetY: 0.5, pageX: 5, pageY: 5 },
+    });
+    const { user } = setup(memoryStorage([thread('a', 1), t2]));
+    await user.click(await screen.findByRole('button', { name: 'Open thread 1' }));
+    let pop = await screen.findByTestId('pt-popover');
+    expect(within(pop).getByText('1 of 2')).toBeInTheDocument();
+    expect(within(pop).getByRole('button', { name: 'Previous thread' })).toBeDisabled();
+    await user.click(within(pop).getByRole('button', { name: 'Next thread' }));
+    pop = await screen.findByRole('dialog', { name: 'Thread 2' });
+    expect(within(pop).getByText('2 of 2')).toBeInTheDocument();
+    expect(within(pop).getByRole('button', { name: 'Next thread' })).toBeDisabled();
+    // while typing in the reply box Alt+Left still moves
+    await user.click(within(pop).getByRole('textbox', { name: 'Reply' }));
+    await user.keyboard('{Alt>}{ArrowLeft}{/Alt}');
+    expect(await screen.findByRole('dialog', { name: 'Thread 1' })).toBeInTheDocument();
+    // plain keys work once focus is out of the field
+    (document.activeElement as HTMLElement).blur();
+    await user.keyboard(']');
+    expect(await screen.findByRole('dialog', { name: 'Thread 2' })).toBeInTheDocument();
+    await user.keyboard('[[');
+    expect(await screen.findByRole('dialog', { name: 'Thread 1' })).toBeInTheDocument();
+  });
+
+  it('R resolves the open thread when not typing', async () => {
+    const storage = memoryStorage([thread('a', 1)]);
+    const { user } = setup(storage);
+    await user.click(await screen.findByRole('button', { name: 'Open thread 1' }));
+    await screen.findByTestId('pt-popover');
+    await user.keyboard('r');
+    await waitFor(() => expect(storage.setStatus).toHaveBeenCalledWith('a', 'resolved'));
+  });
+
+  it('the sidebar is closed by default and the context block is a collapsible block in the popover', async () => {
+    const t = thread('a', 1, {
+      context: {
+        pageUrl: 'https://app.example.com/p',
+        selector: '#price',
+        tag: 'div',
+        domPath: 'main > div',
+        boundingBox: { x: 1, y: 2, width: 3, height: 4 },
+        viewport: { width: 1440, height: 900 },
+        userAgent: 'UA',
+        capturedAt: '2026-12-04T10:00:00Z',
+      },
+    });
+    const { user } = setup(memoryStorage([t]));
+    await screen.findByRole('button', { name: 'Open thread 1' });
+    expect(screen.queryByTestId('pt-sidebar')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Open thread 1' }));
+    const pop = await screen.findByTestId('pt-popover');
+    const toggle = within(pop).getByRole('button', { name: /Context/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle);
+    expect(within(pop).getByTestId('pt-context-body')).toHaveTextContent('#price');
+    expect(within(pop).queryByRole('button', { name: /Copy for AI/ })).not.toBeInTheDocument();
+  });
 });

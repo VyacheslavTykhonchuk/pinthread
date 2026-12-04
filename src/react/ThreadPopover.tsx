@@ -13,6 +13,10 @@ interface Props {
   readonly now: number;
   readonly style: React.CSSProperties;
   readonly aiLoop: boolean;
+  /** Position among the page's navigable threads, for the prev / next arrows. */
+  readonly position?: { readonly index: number; readonly total: number };
+  readonly onPrev?: () => void;
+  readonly onNext?: () => void;
   readonly footer?: React.ReactNode;
   readonly onClose: () => void;
   readonly onReply: (body: string) => Promise<void>;
@@ -23,7 +27,7 @@ interface Props {
 
 const artifactLabel = (a: PinArtifact): string => a.label ?? a.kind.replace('_', ' ');
 
-function ContextBlock({ thread }: { thread: PinThread }) {
+function ContextBlock({ thread, aiLoop }: { thread: PinThread; aiLoop: boolean }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const c = thread.context;
@@ -44,7 +48,7 @@ function ContextBlock({ thread }: { thread: PinThread }) {
         onClick={() => setOpen((v) => !v)}
       >
         <span className="pt-braces">{'{ }'}</span>
-        <span>Context for AI</span>
+        <span>{aiLoop ? 'Context for AI' : 'Context'}</span>
         <span>{open ? 'Hide' : 'Show'}</span>
       </button>
       {open && (
@@ -83,17 +87,19 @@ function ContextBlock({ thread }: { thread: PinThread }) {
               </div>
             )}
           </div>
-          <div className="pt-context-actions">
-            <button type="button" onClick={() => void copy('markdown')}>
-              {copied === 'markdown' ? 'Copied' : 'Copy for AI (Markdown)'}
-            </button>
-            <button type="button" onClick={() => void copy('json')}>
-              {copied === 'json' ? 'Copied' : 'Copy JSON'}
-            </button>
-            {copied === 'failed' && (
-              <span className="pt-error">Copy was blocked by the browser.</span>
-            )}
-          </div>
+          {aiLoop && (
+            <div className="pt-context-actions">
+              <button type="button" onClick={() => void copy('markdown')}>
+                {copied === 'markdown' ? 'Copied' : 'Copy for AI (Markdown)'}
+              </button>
+              <button type="button" onClick={() => void copy('json')}>
+                {copied === 'json' ? 'Copied' : 'Copy JSON'}
+              </button>
+              {copied === 'failed' && (
+                <span className="pt-error">Copy was blocked by the browser.</span>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -106,6 +112,9 @@ export function ThreadPopover({
   now,
   style,
   aiLoop,
+  position,
+  onPrev,
+  onNext,
   footer,
   onClose,
   onReply,
@@ -132,11 +141,47 @@ export function ThreadPopover({
       role="dialog"
       aria-label={`Thread ${thread.number}`}
       style={style}
+      onKeyDown={(e) => {
+        if (e.altKey && e.key === 'ArrowLeft' && onPrev) {
+          e.preventDefault();
+          onPrev();
+        } else if (e.altKey && e.key === 'ArrowRight' && onNext) {
+          e.preventDefault();
+          onNext();
+        }
+      }}
       data-testid="pt-popover"
     >
       <div className="pt-pop-head">
         <span className="pt-pop-title">
+          {(onPrev || onNext) && (
+            <span className="pt-nav" role="group" aria-label="Move between threads">
+              <button
+                type="button"
+                className="pt-icon-btn"
+                aria-label="Previous thread"
+                disabled={!onPrev}
+                onClick={onPrev}
+              >
+                &#8249;
+              </button>
+              <button
+                type="button"
+                className="pt-icon-btn"
+                aria-label="Next thread"
+                disabled={!onNext}
+                onClick={onNext}
+              >
+                &#8250;
+              </button>
+            </span>
+          )}
           Thread {thread.number}
+          {position && position.total > 1 && (
+            <span className="pt-pos">
+              {position.index + 1} of {position.total}
+            </span>
+          )}
           <span className="pt-chip" data-status={thread.status}>
             {STATUS_LABEL[thread.status]}
           </span>
@@ -267,7 +312,7 @@ export function ThreadPopover({
           );
         })}
       </div>
-      {aiLoop && <ContextBlock thread={thread} />}
+      <ContextBlock thread={thread} aiLoop={aiLoop} />
       {error && (
         <div className="pt-error" role="alert">
           {error}

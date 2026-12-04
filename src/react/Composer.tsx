@@ -55,7 +55,7 @@ export function Composer({
         <textarea
           ref={ref}
           className="pt-textarea"
-          rows={1}
+          rows={2}
           value={value}
           placeholder={placeholder}
           aria-label={placeholder}
