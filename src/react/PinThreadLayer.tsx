@@ -584,7 +584,11 @@ function Layer(props: PinThreadLayerProps) {
         >
           <span
             className="pt-hover-label"
-            style={hover.y < window.scrollY + 28 ? { top: '100%' } : undefined}
+            style={
+              hover.y < window.scrollY + 28
+                ? { top: '100%', bottom: 'auto', marginTop: 2, marginBottom: 0 }
+                : undefined
+            }
           >
             {hover.label}
           </span>

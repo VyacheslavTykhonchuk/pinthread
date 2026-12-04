@@ -69,9 +69,10 @@ export function readReactInfo(el: Element): {
       if (typeof type === 'function' || (typeof type === 'object' && type !== null)) {
         const named = type as { displayName?: string; name?: string };
         const name = named.displayName ?? named.name;
-        if (name && !result.component) result.component = name;
+        // Production builds minify names to one or two letters: not useful for an agent or a person, skip them.
+        if (name && name.length > 2 && !result.component) result.component = name;
         const source = fiber._debugSource;
-        if (name && source?.fileName && !result.sourceFile) {
+        if (name && name.length > 2 && source?.fileName && !result.sourceFile) {
           result.sourceFile = source.fileName.slice(0, 300);
           if (typeof source.lineNumber === 'number') result.sourceLine = source.lineNumber;
         }

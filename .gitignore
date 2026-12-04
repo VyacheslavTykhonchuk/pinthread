@@ -5,3 +5,4 @@ coverage
 .DS_Store
 examples/server/data
 .development
+examples/demo/dist

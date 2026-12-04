@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { SendIcon } from './Icons';
 
 interface Props {
   readonly placeholder: string;
+  /** Accessible name of the send button (and its tooltip). */
   readonly submitLabel: string;
   readonly initialValue?: string;
   readonly autoFocus?: boolean;
@@ -12,10 +14,11 @@ interface Props {
 
 const isMac = (): boolean =>
   typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+const MAX_HEIGHT = 120;
 
 /**
- * A textarea + send button. Enter or Cmd/Ctrl+Enter sends, Shift+Enter adds a line, Escape cancels. The text is cleared
- * at once (the thread updates optimistically) and comes back with an error if saving fails.
+ * An auto-growing input with the send button inside it. Enter or Cmd/Ctrl+Enter sends, Shift+Enter adds a line, Escape
+ * cancels. The text is cleared at once (the thread updates optimistically) and comes back with an error if saving fails.
  */
 export function Composer({
   placeholder,
@@ -33,6 +36,14 @@ export function Composer({
     if (autoFocus) ref.current?.focus();
   }, [autoFocus]);
 
+  // Grow with the text (one line to start with), up to a cap.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT)}px`;
+  }, [value]);
+
   const send = () => {
     const body = value.trim();
     if (!body) return;
@@ -45,7 +56,7 @@ export function Composer({
   };
 
   return (
-    <>
+    <div className="pt-composer-wrap">
       {error && (
         <div className="pt-error" role="alert">
           {error}
@@ -55,7 +66,7 @@ export function Composer({
         <textarea
           ref={ref}
           className="pt-textarea"
-          rows={2}
+          rows={1}
           value={value}
           placeholder={placeholder}
           aria-label={placeholder}
@@ -74,15 +85,15 @@ export function Composer({
         />
         <button
           type="button"
-          className="pt-btn"
-          data-variant="primary"
+          className="pt-send"
+          aria-label={submitLabel}
+          title={`${submitLabel} (${isMac() ? '⌘' : 'Ctrl'}+Enter)`}
           disabled={!value.trim()}
           onClick={send}
-          title={`${isMac() ? '⌘' : 'Ctrl'}+Enter`}
         >
-          {submitLabel}
+          <SendIcon />
         </button>
       </div>
-    </>
+    </div>
   );
 }

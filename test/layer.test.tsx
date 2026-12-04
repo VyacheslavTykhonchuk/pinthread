@@ -213,14 +213,14 @@ describe('PinThreadLayer', () => {
     await user.click(within(pop).getByRole('button', { name: 'Reopen' }));
     await waitFor(() => expect(storage.setStatus).toHaveBeenLastCalledWith('a', 'open'));
 
-    await user.click(within(pop).getAllByRole('button', { name: 'Edit' })[0]!);
+    await user.click(within(pop).getAllByRole('button', { name: 'Edit comment' })[0]!);
     const editor = within(pop).getByRole('textbox', { name: 'Edit comment' });
     await user.clear(editor);
     await user.type(editor, 'mine, edited{Enter}');
     await waitFor(() =>
       expect(storage.editComment).toHaveBeenCalledWith('a', 'a-c1', 'mine, edited'),
     );
-    expect(await within(pop).findByText(/\(edited\)/)).toBeInTheDocument();
+    expect(await within(pop).findByText(/· edited/)).toBeInTheDocument();
 
     await user.click(within(pop).getByRole('button', { name: 'Delete thread' }));
     await waitFor(() => expect(storage.deleteComment).toHaveBeenCalledWith('a', 'a-c1'));
@@ -239,7 +239,7 @@ describe('PinThreadLayer', () => {
     const { user } = setup(storage);
     await user.click(await screen.findByRole('button', { name: 'Open thread 1' }));
     const pop = await screen.findByTestId('pt-popover');
-    expect(within(pop).queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+    expect(within(pop).queryByRole('button', { name: 'Edit comment' })).not.toBeInTheDocument();
     expect(within(pop).getByRole('textbox', { name: 'Reply' })).toBeInTheDocument();
   });
 
@@ -677,5 +677,102 @@ describe('PinThreadLayer', () => {
     );
     expect(link).toHaveAttribute('target', '_blank');
     expect(within(pop).queryByRole('link', { name: 'evil' })).not.toBeInTheDocument();
+  });
+
+  it('header: nav and position on one row, a full ticket chip, status, env and element in a meta strip (no overlap by construction)', async () => {
+    const t = thread('a', 1, {
+      externalLinks: [
+        {
+          label: 'TICKET-34396',
+          url: 'https://tracker.example.com/browse/TICKET-34396?focusedCommentId=9',
+        },
+      ],
+      context: {
+        pageUrl: 'https://app.example.com/p',
+        selector: '[data-cypress-id="pricing-matrix-feature-card"] > td:nth-of-type(2)',
+        tag: 'td',
+        domPath: 'main > td',
+        boundingBox: { x: 1, y: 2, width: 3, height: 4 },
+        viewport: { width: 1440, height: 900 },
+        app: { env: 'staging' },
+        userAgent: 'UA',
+        capturedAt: '2026-12-04T10:00:00Z',
+      },
+    });
+    const { user } = setup(memoryStorage([t, thread('b', 2)]));
+    await user.click(await screen.findByRole('button', { name: 'Open thread 1' }));
+    const pop = await screen.findByTestId('pt-popover');
+    const meta = within(pop).getByTestId('pt-meta');
+    expect(within(meta).getByText('#1')).toBeInTheDocument();
+    expect(within(meta).getByText('Open', { selector: '.pt-chip' })).toBeInTheDocument();
+    expect(within(meta).getByRole('link', { name: /TICKET-34396/ })).toHaveAttribute(
+      'href',
+      'https://tracker.example.com/browse/TICKET-34396?focusedCommentId=9',
+    );
+    expect(within(meta).getByText('staging')).toBeInTheDocument();
+    const el = within(meta).getByText('td · pricing-matrix-feature-card');
+    expect(el.closest('.pt-tag')).toHaveAttribute(
+      'title',
+      expect.stringContaining('pricing-matrix-feature-card'),
+    );
+    expect(within(pop).getByText('1 of 2')).toBeInTheDocument();
+    // resolve is a compact icon button with a tooltip
+    const resolve = within(pop).getByRole('button', { name: 'Resolve' });
+    expect(resolve).toHaveAttribute('title', 'Resolve (R)');
+  });
+
+  it('overflow menu: copy the ticket link and delete the thread (own root only)', async () => {
+    const own = thread('a', 1, {
+      comments: [{ id: 'a-c1', author: ada, body: 'mine', createdAt: new Date().toISOString() }],
+      externalLinks: [{ label: 'TICKET-1', url: 'https://tracker.example.com/browse/TICKET-1' }],
+    });
+    const storage = memoryStorage([own]);
+    const { user } = setup(storage);
+    await user.click(await screen.findByRole('button', { name: 'Open thread 1' }));
+    const pop = await screen.findByTestId('pt-popover');
+    await user.click(within(pop).getByRole('button', { name: 'More actions' }));
+    const menu = within(pop).getByRole('menu');
+    await user.click(within(menu).getByRole('menuitem', { name: /Copy TICKET-1 link/ }));
+    const copied = await waitFor(async () => {
+      const text = await navigator.clipboard.readText();
+      expect(text).not.toBe('');
+      return text;
+    });
+    expect(copied).toBe('https://tracker.example.com/browse/TICKET-1');
+    await user.click(within(pop).getByRole('button', { name: 'More actions' }));
+    await user.click(
+      within(within(pop).getByRole('menu')).getByRole('menuitem', { name: 'Delete thread' }),
+    );
+    await waitFor(() => expect(storage.deleteComment).toHaveBeenCalledWith('a', 'a-c1'));
+  });
+
+  it("someone else's thread has no overflow delete, and Escape closes the menu before the thread", async () => {
+    const withLink = thread('a', 1, {
+      externalLinks: [{ label: 'TICKET-1', url: 'https://tracker.example.com/browse/TICKET-1' }],
+    });
+    const { user } = setup(memoryStorage([withLink]));
+    await user.click(await screen.findByRole('button', { name: 'Open thread 1' }));
+    const pop = await screen.findByTestId('pt-popover');
+    await user.click(within(pop).getByRole('button', { name: 'More actions' }));
+    expect(within(pop).queryByRole('menuitem', { name: 'Delete thread' })).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(within(pop).queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.getByTestId('pt-popover')).toBeInTheDocument();
+  });
+
+  it('the reply box is one line that sends from the button inside it', async () => {
+    const storage = memoryStorage([thread('a', 1)]);
+    const { user } = setup(storage);
+    await user.click(await screen.findByRole('button', { name: 'Open thread 1' }));
+    const pop = await screen.findByTestId('pt-popover');
+    const send = within(pop).getByRole('button', { name: 'Reply' });
+    expect(send).toBeDisabled();
+    await user.type(within(pop).getByRole('textbox', { name: 'Reply' }), 'via the button');
+    expect(send).toBeEnabled();
+    expect(send.closest('.pt-composer')).toBe(
+      within(pop).getByRole('textbox', { name: 'Reply' }).closest('.pt-composer'),
+    );
+    await user.click(send);
+    await waitFor(() => expect(storage.reply).toHaveBeenCalledWith('a', 'via the button'));
   });
 });

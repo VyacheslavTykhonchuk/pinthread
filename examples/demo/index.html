@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>pinthread demo</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: 0;
+        font:
+          14px/1.5 Inter,
+          system-ui,
+          sans-serif;
+        background: #f6f6f8;
+        color: #15151c;
+      }
+      body.dark {
+        background: #121218;
+        color: #ececf3;
+      }
+      .app {
+        display: grid;
+        grid-template-columns: 220px 1fr;
+        min-height: 100vh;
+      }
+      .nav {
+        background: #fff;
+        border-right: 1px solid #e6e6ec;
+        padding: 20px 16px;
+      }
+      body.dark .nav {
+        background: #1b1b23;
+        border-color: #31313e;
+      }
+      .brand {
+        font-weight: 700;
+        font-size: 20px;
+        color: #3b5fe0;
+        margin: 0 8px 18px;
+      }
+      .nav a {
+        display: block;
+        padding: 9px 10px;
+        border-radius: 8px;
+        color: #5b5b68;
+        text-decoration: none;
+      }
+      .nav a.on {
+        background: #e8edfd;
+        color: #2b47b8;
+        font-weight: 600;
+      }
+      main {
+        padding: 32px 40px;
+        max-width: 980px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 28px;
+        letter-spacing: -0.02em;
+      }
+      .sub {
+        color: #6b6b78;
+        margin: 4px 0 24px;
+      }
+      .card {
+        background: #fff;
+        border: 1px solid #e6e6ec;
+        border-radius: 12px;
+        overflow: hidden;
+        margin-bottom: 24px;
+      }
+      body.dark .card {
+        background: #1b1b23;
+        border-color: #31313e;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th {
+        text-align: left;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #6b6b78;
+        background: #fafafc;
+        padding: 14px 20px;
+      }
+      body.dark th {
+        background: #22222c;
+      }
+      td {
+        padding: 16px 20px;
+        border-top: 1px solid #f0f0f4;
+      }
+      body.dark td {
+        border-color: #2a2a35;
+      }
+      .ok {
+        color: #1b7a4b;
+        font-weight: 600;
+      }
+      .warn {
+        color: #b26a00;
+        font-weight: 600;
+      }
+      .map {
+        height: 220px;
+        background: linear-gradient(135deg, #eef3f0, #dde9e3);
+      }
+      body.dark .map {
+        background: linear-gradient(135deg, #1d2a24, #16201b);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <nav class="nav" data-testid="nav">
+        <div class="brand">acme</div>
+        <a href="#">Projects</a><a href="#">Regions</a><a class="on" href="#">Quotes</a
+        ><a href="#">Studio</a><a href="#">Billing</a>
+      </nav>
+      <main>
+        <h1 data-testid="title">Clusters</h1>
+        <p class="sub">Group the selected areas into missions. Review the cost before handoff.</p>
+        <div class="card">
+          <table data-testid="clusters-table">
+            <thead>
+              <tr>
+                <th>Cluster</th>
+                <th>Households</th>
+                <th>Missions</th>
+                <th>Cost</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>North Ridge A</td>
+                <td>4,120</td>
+                <td>6</td>
+                <td>$3,480</td>
+                <td class="ok">Ready</td>
+              </tr>
+              <tr>
+                <td>North Ridge B</td>
+                <td>3,870</td>
+                <td>5</td>
+                <td data-testid="cost-cell">$3,910</td>
+                <td class="warn">Review</td>
+              </tr>
+              <tr>
+                <td>Lakeside</td>
+                <td>5,240</td>
+                <td>8</td>
+                <td>$4,760</td>
+                <td class="ok">Ready</td>
+              </tr>
+              <tr>
+                <td>Harbour North</td>
+                <td>2,960</td>
+                <td>4</td>
+                <td>$2,640</td>
+                <td class="ok">Ready</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div
+          class="card map"
+          data-testid="map"
+          role="img"
+          aria-label="Cluster map placeholder"
+        ></div>
+      </main>
+    </div>
+    <div id="pinthread-demo"></div>
+    <script src="./dist/demo.js"></script>
+  </body>
+</html>

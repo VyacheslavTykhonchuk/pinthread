@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { copyText } from '../core/clipboard';
 import { threadsToJson, threadToMarkdown } from '../core/export';
 import { relativeTime } from '../core/time';
@@ -6,6 +6,19 @@ import { STATUS_LABEL } from '../core/status';
 import type { PinArtifact, PinComment, PinThread, PinUser } from '../core/types';
 import { Avatar } from './Avatar';
 import { Composer } from './Composer';
+import {
+  CheckIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CloseIcon,
+  CopyIcon,
+  ExternalIcon,
+  MoreIcon,
+  PencilIcon,
+  TicketIcon,
+  TrashIcon,
+  UndoIcon,
+} from './Icons';
 import { useFit } from './useFit';
 
 interface Props {
@@ -27,6 +40,19 @@ interface Props {
 }
 
 const artifactLabel = (a: PinArtifact): string => a.label ?? a.kind.replace('_', ' ');
+const isHttp = (url: string): boolean => /^https?:\/\//.test(url);
+
+/** A short, human name of the element a thread is pinned to: the last identifying attribute value, else the tag. */
+function elementName(thread: PinThread): { label: string; full: string } | null {
+  const c = thread.context;
+  if (!c) return null;
+  const values = [...c.selector.matchAll(/\[data-[a-z-]+="((?:[^"\\]|\\.)*)"\]/g)].map(
+    (m) => m[1] ?? '',
+  );
+  const id = /#([A-Za-z0-9_-]+)$/.exec(c.selector)?.[1];
+  const name = values.at(-1) ?? id ?? '';
+  return { label: name ? `${c.tag} · ${name}` : c.tag, full: c.selector };
+}
 
 function ContextBlock({ thread, aiLoop }: { thread: PinThread; aiLoop: boolean }) {
   const [open, setOpen] = useState(false);
@@ -125,8 +151,16 @@ export function ThreadPopover({
 }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [menu, setMenu] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const resolved = thread.status === 'resolved';
-  const fit = useFit<HTMLDivElement>([thread.comments.length, thread.status, editing, error]);
+  const fit = useFit<HTMLDivElement>([thread.comments.length, thread.status, editing, error, menu]);
+  const links = (thread.externalLinks ?? []).filter((l) => isHttp(l.url));
+  const element = elementName(thread);
+  const env = thread.context?.app?.env;
+  const root = thread.comments[0];
+  const ownsRoot = !!user && !!root && root.author.id === user.id;
 
   const run = async (action: () => Promise<void>) => {
     setError(null);
@@ -136,6 +170,34 @@ export function ThreadPopover({
       setError(e instanceof Error ? e.message : 'Something went wrong.');
     }
   };
+
+  // The overflow menu closes on an outside click or Escape (Escape closes the menu before the thread).
+  useEffect(() => {
+    if (!menu) return undefined;
+    const onDown = (e: MouseEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenu(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [menu]);
+
+  const copy = async (what: string, text: string) => {
+    setMenu(false);
+    const ok = await copyText(text);
+    setCopied(ok ? what : 'failed');
+    setTimeout(() => setCopied(null), 1800);
+  };
+  const hasMenu = ownsRoot || links.length > 0 || (aiLoop && !!thread.context);
 
   return (
     <div
@@ -155,72 +217,153 @@ export function ThreadPopover({
       }}
       data-testid="pt-popover"
     >
-      <div className="pt-pop-head">
-        <span className="pt-pop-title">
-          {(onPrev || onNext) && (
-            <span className="pt-nav" role="group" aria-label="Move between threads">
-              <button
-                type="button"
-                className="pt-icon-btn"
-                aria-label="Previous thread"
-                disabled={!onPrev}
-                onClick={onPrev}
-              >
-                &#8249;
-              </button>
-              <button
-                type="button"
-                className="pt-icon-btn"
-                aria-label="Next thread"
-                disabled={!onNext}
-                onClick={onNext}
-              >
-                &#8250;
-              </button>
-            </span>
-          )}
-          Thread {thread.number}
+      <div className="pt-bar">
+        <div className="pt-nav" role="group" aria-label="Move between threads">
+          <button
+            type="button"
+            className="pt-icon-btn"
+            aria-label="Previous thread"
+            title="Previous ( [ )"
+            disabled={!onPrev}
+            onClick={onPrev}
+          >
+            <ChevronLeftIcon />
+          </button>
+          <button
+            type="button"
+            className="pt-icon-btn"
+            aria-label="Next thread"
+            title="Next ( ] )"
+            disabled={!onNext}
+            onClick={onNext}
+          >
+            <ChevronRightIcon />
+          </button>
           {position && position.total > 1 && (
             <span className="pt-pos">
               {position.index + 1} of {position.total}
             </span>
           )}
-          <span className="pt-chip" data-status={thread.status}>
-            {STATUS_LABEL[thread.status]}
-          </span>
-        </span>
-        {thread.externalLinks && thread.externalLinks.some((l) => /^https?:\/\//.test(l.url)) && (
-          <span className="pt-links" data-testid="pt-links">
-            {thread.externalLinks
-              .filter((l) => /^https?:\/\//.test(l.url))
-              .map((l) => (
-                <a
-                  key={l.url}
-                  className="pt-extlink"
-                  href={l.url}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                >
-                  {l.label}
-                </a>
-              ))}
-          </span>
-        )}
-        <div className="pt-pop-actions">
+        </div>
+        <div className="pt-bar-actions">
           {user && (
             <button
               type="button"
-              className="pt-btn"
-              data-variant={resolved ? undefined : 'ok'}
+              className="pt-icon-btn pt-resolve"
+              data-resolved={resolved}
+              aria-label={resolved ? 'Reopen' : 'Resolve'}
+              title={resolved ? 'Reopen (R)' : 'Resolve (R)'}
               onClick={() => void run(() => onSetStatus(resolved ? 'open' : 'resolved'))}
             >
-              {resolved ? 'Reopen' : 'Resolve'}
+              {resolved ? <UndoIcon /> : <CheckIcon />}
             </button>
           )}
-          <button type="button" className="pt-icon-btn" aria-label="Close thread" onClick={onClose}>
-            &#215;
+          {hasMenu && (
+            <div className="pt-menu-wrap" ref={menuRef}>
+              <button
+                type="button"
+                className="pt-icon-btn"
+                aria-label="More actions"
+                aria-haspopup="menu"
+                aria-expanded={menu}
+                onClick={() => setMenu((v) => !v)}
+              >
+                <MoreIcon />
+              </button>
+              {menu && (
+                <div className="pt-menu" role="menu">
+                  {links[0] && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="pt-menu-item"
+                      onClick={() => void copy('link', links[0]?.url ?? '')}
+                    >
+                      <CopyIcon /> Copy {links[0].label} link
+                    </button>
+                  )}
+                  {aiLoop && thread.context && (
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="pt-menu-item"
+                        onClick={() => void copy('markdown', threadToMarkdown(thread))}
+                      >
+                        <CopyIcon /> Copy for AI (Markdown)
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="pt-menu-item"
+                        onClick={() => void copy('json', threadsToJson([thread]))}
+                      >
+                        <CopyIcon /> Copy JSON
+                      </button>
+                    </>
+                  )}
+                  {ownsRoot && root && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="pt-menu-item"
+                      data-danger="true"
+                      onClick={() => {
+                        setMenu(false);
+                        void run(() => onDelete(root));
+                      }}
+                    >
+                      <TrashIcon /> Delete thread
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+          <button
+            type="button"
+            className="pt-icon-btn"
+            aria-label="Close thread"
+            title="Close (Esc)"
+            onClick={onClose}
+          >
+            <CloseIcon />
           </button>
         </div>
+      </div>
+
+      <div className="pt-meta" data-testid="pt-meta">
+        <span className="pt-num">#{thread.number}</span>
+        <span className="pt-chip" data-status={thread.status}>
+          {STATUS_LABEL[thread.status]}
+        </span>
+        {links.length > 0 && (
+          <span className="pt-links" data-testid="pt-links">
+            {links.map((l) => (
+              <a
+                key={l.url}
+                className="pt-extlink"
+                href={l.url}
+                target="_blank"
+                rel="noreferrer noopener"
+                title={`Open ${l.label}`}
+              >
+                <TicketIcon />
+                <span className="pt-ellipsis">{l.label}</span>
+                <ExternalIcon />
+              </a>
+            ))}
+          </span>
+        )}
+        {env && <span className="pt-tag">{env}</span>}
+        {element && (
+          <span className="pt-tag pt-tag-el" title={element.full}>
+            <span className="pt-ellipsis">{element.label}</span>
+          </span>
+        )}
+        {copied && (
+          <span className="pt-copied">{copied === 'failed' ? 'Copy blocked' : 'Copied'}</span>
+        )}
       </div>
 
       {aiLoop && thread.status === 'fix_ready' && (
@@ -232,7 +375,7 @@ export function ThreadPopover({
           {thread.artifacts && thread.artifacts.length > 0 && (
             <div className="pt-artifacts">
               {thread.artifacts.map((a, i) =>
-                a.url && /^https?:\/\//.test(a.url) ? (
+                a.url && isHttp(a.url) ? (
                   <a
                     key={i}
                     className="pt-artifact"
@@ -291,7 +434,7 @@ export function ThreadPopover({
                   {comment.author.kind === 'agent' && <span className="pt-ai">AI</span>}
                   <span className="pt-comment-time">
                     {relativeTime(comment.createdAt, now)}
-                    {comment.editedAt ? ' (edited)' : ''}
+                    {comment.editedAt ? ' · edited' : ''}
                   </span>
                 </div>
                 {editing === comment.id ? (
@@ -309,25 +452,29 @@ export function ThreadPopover({
                 ) : (
                   <div className="pt-comment-body">{comment.body}</div>
                 )}
-                {own && editing !== comment.id && (
-                  <div className="pt-comment-tools">
-                    <button
-                      type="button"
-                      className="pt-link"
-                      onClick={() => setEditing(comment.id)}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      className="pt-link"
-                      onClick={() => void run(() => onDelete(comment))}
-                    >
-                      {index === 0 ? 'Delete thread' : 'Delete'}
-                    </button>
-                  </div>
-                )}
               </div>
+              {own && editing !== comment.id && (
+                <div className="pt-comment-actions">
+                  <button
+                    type="button"
+                    className="pt-icon-btn pt-small"
+                    aria-label="Edit comment"
+                    title="Edit"
+                    onClick={() => setEditing(comment.id)}
+                  >
+                    <PencilIcon />
+                  </button>
+                  <button
+                    type="button"
+                    className="pt-icon-btn pt-small"
+                    aria-label={index === 0 ? 'Delete thread' : 'Delete comment'}
+                    title={index === 0 ? 'Delete thread' : 'Delete'}
+                    onClick={() => void run(() => onDelete(comment))}
+                  >
+                    <TrashIcon />
+                  </button>
+                </div>
+              )}
             </div>
           );
         })}

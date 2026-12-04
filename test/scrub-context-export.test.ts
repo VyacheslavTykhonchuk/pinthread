@@ -107,6 +107,27 @@ describe('captureContext', () => {
     });
   });
 
+  it('ignores minified component names (one or two letters)', () => {
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    function l() {
+      return null;
+    }
+    (el as unknown as Record<string, unknown>)['__reactFiber$abc'] = {
+      type: 'div',
+      return: {
+        type: l,
+        return: {
+          type: function Card() {
+            return null;
+          },
+          return: null,
+        },
+      },
+    };
+    expect(readReactInfo(el).component).toBe('Card');
+  });
+
   it('gives no react info on a plain element and survives a hostile fiber', () => {
     const el = document.createElement('div');
     expect(readReactInfo(el)).toEqual({});
