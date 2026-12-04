@@ -1,0 +1,29 @@
+{
+  "name": "pinthread",
+  "version": "0.1.0",
+  "description": "Figma-style comment pins and threads for any React page. Self-hosted: bring your own storage.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "peerDependencies": {
+    "react": ">=18",
+    "react-dom": ">=18"
+  },
+  "pinthread": {
+    "sourceCommit": "b4c39e3f9b0a7dbbb5b1c3176f1b469aeb8526c6"
+  }
+}
