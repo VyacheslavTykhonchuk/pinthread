@@ -6,6 +6,7 @@ import { STATUS_LABEL } from '../core/status';
 import type { PinArtifact, PinComment, PinThread, PinUser } from '../core/types';
 import { Avatar } from './Avatar';
 import { Composer } from './Composer';
+import { useFit } from './useFit';
 
 interface Props {
   readonly thread: PinThread;
@@ -125,6 +126,7 @@ export function ThreadPopover({
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const resolved = thread.status === 'resolved';
+  const fit = useFit<HTMLDivElement>([thread.comments.length, thread.status, editing, error]);
 
   const run = async (action: () => Promise<void>) => {
     setError(null);
@@ -140,7 +142,8 @@ export function ThreadPopover({
       className="pt-pop"
       role="dialog"
       aria-label={`Thread ${thread.number}`}
-      style={style}
+      ref={fit.ref}
+      style={{ ...style, ...(fit.shift ? { transform: `translateY(-${fit.shift}px)` } : {}) }}
       onKeyDown={(e) => {
         if (e.altKey && e.key === 'ArrowLeft' && onPrev) {
           e.preventDefault();

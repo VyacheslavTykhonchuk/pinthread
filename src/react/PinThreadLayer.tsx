@@ -44,6 +44,7 @@ import { ThreadPopover } from './ThreadPopover';
 import { injectStyles } from './styles';
 import { useDock } from './useDock';
 import { usePositions } from './usePositions';
+import { useFit } from './useFit';
 import { useThreads } from './useThreads';
 
 export interface PinThreadLayerProps {
@@ -99,6 +100,42 @@ function popoverStyle(pos: PinPosition): React.CSSProperties {
     left: right ? pos.x + 24 : Math.max(scrollX + 8, pos.x - 22 - POPOVER_WIDTH),
     top: Math.max(scrollY + 8, pos.y - 40),
   };
+}
+
+function DraftPopover({
+  style,
+  onCancel,
+  onSubmit,
+}: {
+  style: React.CSSProperties;
+  onCancel: () => void;
+  onSubmit: (body: string) => Promise<void>;
+}) {
+  const fit = useFit<HTMLDivElement>([]);
+  return (
+    <div
+      className="pt-pop"
+      role="dialog"
+      aria-label="New comment"
+      ref={fit.ref}
+      style={{ ...style, ...(fit.shift ? { transform: `translateY(-${fit.shift}px)` } : {}) }}
+      data-testid="pt-draft"
+    >
+      <div className="pt-pop-head">
+        <span className="pt-pop-title">New comment</span>
+        <button type="button" className="pt-icon-btn" aria-label="Cancel" onClick={onCancel}>
+          &#215;
+        </button>
+      </div>
+      <Composer
+        placeholder="Add a comment"
+        submitLabel="Comment"
+        autoFocus
+        onCancel={onCancel}
+        onSubmit={onSubmit}
+      />
+    </div>
+  );
 }
 
 /** The whole comment layer: pins on the page, comment mode, thread popover, side list and the floating control. Mount it once. */
@@ -524,32 +561,11 @@ function Layer(props: PinThreadLayerProps) {
           <span className="pt-pin" data-draft="true" style={{ left: draftPos.x, top: draftPos.y }}>
             <span className="pt-pin-face">+</span>
           </span>
-          <div
-            className="pt-pop"
-            role="dialog"
-            aria-label="New comment"
+          <DraftPopover
             style={popoverStyle(draftPos)}
-            data-testid="pt-draft"
-          >
-            <div className="pt-pop-head">
-              <span className="pt-pop-title">New comment</span>
-              <button
-                type="button"
-                className="pt-icon-btn"
-                aria-label="Cancel"
-                onClick={() => setDraft(null)}
-              >
-                &#215;
-              </button>
-            </div>
-            <Composer
-              placeholder="Add a comment"
-              submitLabel="Comment"
-              autoFocus
-              onCancel={() => setDraft(null)}
-              onSubmit={create}
-            />
-          </div>
+            onCancel={() => setDraft(null)}
+            onSubmit={create}
+          />
         </>
       )}
 
