@@ -1,0 +1,21 @@
+{
+  "name": "pinthread-example-server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Reference REST + SQLite backend for pinthread. Demo identity only.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "start": "node src/server.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "~5.7.2",
+    "vitest": "^2.1.8"
+  }
+}
