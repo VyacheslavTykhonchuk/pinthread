@@ -21,3 +21,16 @@ jobs:
       - run: pnpm build
       - run: pnpm --filter pinthread-example-server typecheck
       - run: pnpm --filter pinthread-example-server test
+  leaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Commit emails are noreply
+        run: |
+          bad="$(git log --all --format='%ae%n%ce' | sort -u | grep -v 'users.noreply.github.com' | grep -v '^$' || true)"
+          if [ -n "$bad" ]; then echo "non-noreply email in history: $bad"; exit 1; fi
