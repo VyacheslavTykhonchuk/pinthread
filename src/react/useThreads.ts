@@ -15,12 +15,16 @@ export function useThreads(
   pageKey: string,
   pollInterval: number,
   onError: (error: unknown, action: string) => void,
+  /** While true (a save is in flight) poll results are ignored, so a stale list never overwrites an optimistic update. */
+  isBusy: () => boolean = () => false,
 ): UseThreads {
   const [threads, setThreadsState] = useState<readonly PinThread[]>([]);
   const [loading, setLoading] = useState(true);
   const current = useRef<readonly PinThread[]>([]);
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
+  const busyRef = useRef(isBusy);
+  busyRef.current = isBusy;
 
   const setThreads = useCallback((update: (c: readonly PinThread[]) => readonly PinThread[]) => {
     const next = update(current.current);
@@ -32,7 +36,7 @@ export function useThreads(
     async (signal?: AbortSignal) => {
       try {
         const fetched = sortThreads(await storage.list(pageKey, signal ? { signal } : undefined));
-        if (signal?.aborted) return;
+        if (signal?.aborted || busyRef.current()) return;
         if (threadsChanged(current.current, fetched)) {
           current.current = fetched;
           setThreadsState(fetched);

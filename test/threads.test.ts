@@ -57,7 +57,13 @@ describe('thread helpers', () => {
 
   it('counts and filters by status', () => {
     const list = [thread('a', 1), thread('b', 2, 'resolved')];
-    expect(countByStatus(list)).toEqual({ open: 1, resolved: 1 });
+    expect(countByStatus(list)).toEqual({
+      open: 1,
+      claimed: 0,
+      in_progress: 0,
+      fix_ready: 0,
+      resolved: 1,
+    });
     expect(visibleThreads(list, false).map((t) => t.id)).toEqual(['a']);
     expect(visibleThreads(list, true)).toHaveLength(2);
   });

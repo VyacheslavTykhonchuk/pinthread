@@ -58,7 +58,7 @@ describe('pinthread example server', () => {
     expect(thread.status).toBe('open');
     expect(thread.anchor).toEqual(ANCHOR);
     expect(thread.comments[0].body).toBe('Hello');
-    expect(thread.comments[0].author).toEqual({ id: 'u-alice', name: 'Alice' });
+    expect(thread.comments[0].author).toEqual({ id: 'u-alice', name: 'Alice', kind: 'human' });
 
     const list = await call('GET', '/threads?pageKey=/page-a');
     expect(list.status).toBe(200);
@@ -90,7 +90,7 @@ describe('pinthread example server', () => {
       body: { status: 'resolved' },
     });
     expect(resolved.json.thread.status).toBe('resolved');
-    expect(resolved.json.thread.resolvedBy).toEqual({ id: 'u-bob', name: 'Bob' });
+    expect(resolved.json.thread.resolvedBy).toEqual({ id: 'u-bob', name: 'Bob', kind: 'human' });
     expect(resolved.json.thread.resolvedAt).toBeTruthy();
 
     const reopened = await call('PATCH', `/threads/${thread.id}`, {
@@ -108,7 +108,9 @@ describe('pinthread example server', () => {
       (await call('DELETE', `/threads/${thread.id}/comments/${replyId}`, { user: BOB })).status,
     ).toBe(204);
     const afterReply = await call('GET', '/threads?pageKey=/page-a');
-    expect(afterReply.json.threads[0].comments).toHaveLength(1);
+    expect(
+      (afterReply.json.threads[0].comments as { event?: unknown }[]).filter((c) => !c.event),
+    ).toHaveLength(1);
 
     const rootId = thread.comments[0].id;
     expect(

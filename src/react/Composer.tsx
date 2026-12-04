@@ -5,11 +5,18 @@ interface Props {
   readonly submitLabel: string;
   readonly initialValue?: string;
   readonly autoFocus?: boolean;
+  /** Called immediately; the text is cleared right away and restored if the promise rejects (optimistic). */
   readonly onSubmit: (body: string) => Promise<void>;
   readonly onCancel?: () => void;
 }
 
-/** A textarea + send button. Enter sends, Shift+Enter adds a line, Escape cancels. Keeps the text when the send fails. */
+const isMac = (): boolean =>
+  typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+
+/**
+ * A textarea + send button. Enter or Cmd/Ctrl+Enter sends, Shift+Enter adds a line, Escape cancels. The text is cleared
+ * at once (the thread updates optimistically) and comes back with an error if saving fails.
+ */
 export function Composer({
   placeholder,
   submitLabel,
@@ -19,7 +26,6 @@ export function Composer({
   onCancel,
 }: Props) {
   const [value, setValue] = useState(initialValue);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLTextAreaElement>(null);
 
@@ -27,19 +33,15 @@ export function Composer({
     if (autoFocus) ref.current?.focus();
   }, [autoFocus]);
 
-  const send = async () => {
+  const send = () => {
     const body = value.trim();
-    if (!body || busy) return;
-    setBusy(true);
+    if (!body) return;
+    setValue('');
     setError(null);
-    try {
-      await onSubmit(body);
-      setValue('');
-    } catch (e) {
+    onSubmit(body).catch((e: unknown) => {
+      setValue((current) => (current ? current : body));
       setError(e instanceof Error ? e.message : 'Could not save. Try again.');
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   return (
@@ -60,9 +62,9 @@ export function Composer({
           maxLength={4000}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
+            if (e.key === 'Enter' && (!e.shiftKey || e.metaKey || e.ctrlKey)) {
               e.preventDefault();
-              void send();
+              send();
             } else if (e.key === 'Escape' && onCancel) {
               e.preventDefault();
               e.stopPropagation();
@@ -74,8 +76,9 @@ export function Composer({
           type="button"
           className="pt-btn"
           data-variant="primary"
-          disabled={busy || !value.trim()}
-          onClick={() => void send()}
+          disabled={!value.trim()}
+          onClick={send}
+          title={`${isMac() ? '⌘' : 'Ctrl'}+Enter`}
         >
           {submitLabel}
         </button>

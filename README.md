@@ -47,22 +47,41 @@ Mount it once. Changing `pageKey` loads that page's threads (use the route, or a
 
 ### Props
 
-| Prop               | Default                                       | Notes                                                                                |
-| ------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `pageKey`          | required                                      | Which page the threads belong to.                                                    |
-| `storage`          | required                                      | `StorageAdapter`.                                                                    |
-| `identity`         | required                                      | `IdentityAdapter`. `getUser()` may return `null` for read-only.                      |
-| `onEvent`          | none                                          | `(event, { actor }) => void \| Promise<void>`, after a successful change.            |
-| `onError`          | none                                          | `(error, { action }) => void` for load, save and `onEvent` failures.                 |
-| `pollInterval`     | `15000`                                       | ms between refreshes; `0` disables.                                                  |
-| `shortcut`         | `'c'`                                         | Key that toggles comment mode; `false` for none. Ignored while typing in a field.    |
-| `anchorAttributes` | `data-pinthread-id, data-testid, data-cy, id` | Attributes that identify an element across deploys, tried in order.                  |
-| `enabled`          | `true`                                        | When `false` nothing runs: no storage call, no listeners (use it for feature flags). |
-| `accent`           | `#e5484d`                                     | Accent colour. More tokens: CSS variables `--pt-*` on `.pt-root`.                    |
+| Prop               | Default                                       | Notes                                                                                         |
+| ------------------ | --------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `pageKey`          | required                                      | Which page the threads belong to.                                                             |
+| `storage`          | required                                      | `StorageAdapter`.                                                                             |
+| `identity`         | required                                      | `IdentityAdapter`. `getUser()` may return `null` for read-only.                               |
+| `onEvent`          | none                                          | `(event, { actor }) => void \| Promise<void>`, after a successful change.                     |
+| `onError`          | none                                          | `(error, { action }) => void` for load, save and `onEvent` failures.                          |
+| `pollInterval`     | `15000`                                       | ms between refreshes; `0` disables.                                                           |
+| `commentChord`     | `Mod+Shift+C`                                 | Toggles comment mode (Cmd on macOS, Ctrl elsewhere). Never fires while typing in a field.     |
+| `cycleChord`       | `Mod+Shift+.`                                 | Cycles the control: full, minimised, hidden.                                                  |
+| `dockStorageKey`   | `pinthread:dock`                              | localStorage key for the control's mode and position. Add the user id to remember per user.   |
+| `anchorAttributes` | `data-pinthread-id, data-testid, data-cy, id` | Attributes that identify an element across deploys, tried in order.                           |
+| `route`, `app`     | none                                          | Route template and `{ name, env, version, commit }`, recorded in each thread's context.       |
+| `scrubber`         | built-in                                      | Replace the PII scrubber (`createScrubber({ patterns })`).                                    |
+| `extendContext`    | none                                          | `(element, context) => Partial<ThreadContext>` to add your own fields.                        |
+| `aiLoop`           | `false`                                       | Show the AI loop UI (fix-ready card, "Context for AI" chip, Fix ready filter).                |
+| `theme`            | `auto`                                        | `light`, `dark` or `auto` (follows the OS). Accent: `accent`, tokens: CSS variables `--pt-*`. |
+| `renderFooter`     | none                                          | Extra line under a thread (a tracker link, for example).                                      |
+| `enabled`          | `true`                                        | When `false` nothing runs: no storage call, no listeners (feature flags).                     |
+
+### The floating control
+
+One control, three modes the user switches between and the library remembers: **full** (comment mode, threads, resolved switch, settings), **minimised** (a small pill with the open count) and **hidden** (nothing on screen, brought back by the cycle chord). It is draggable and snaps to a corner.
 
 ### Events
 
-`thread.created`, `comment.added`, `comment.edited`, `comment.deleted`, `thread.deleted`, `thread.resolved`, `thread.reopened`. Each carries the new state of the thread. A handler that throws or rejects is reported to `onError` and never undoes the action. This is the place for side effects (notify a chat, mirror to an issue tracker). If your storage backend does it server-side, you do not need `onEvent` at all.
+`thread.created`, `comment.added`, `comment.edited`, `comment.deleted`, `thread.deleted`, `thread.status_changed` (`from`, `to`). Each carries the new state of the thread. A handler that throws or rejects is reported to `onError` and never undoes the action. This is the place for side effects (notify a chat, mirror to an issue tracker). If your storage backend does it server-side, you do not need `onEvent` at all.
+
+## Context for every thread
+
+Each thread stores a machine-readable `context` next to the human comment: page URL (query values stripped) and route, a stable selector, tag, role, aria label, a text snippet, DOM path, React component with source file and line when available (dev builds or `data-component` / `data-source` attributes), bounding box and viewport, a few computed styles, your `app` info, user agent and time. Emails, phone numbers and token-like strings are scrubbed in the browser; input values, textarea content and editable text are never read. Side effects (`onEvent`) and exports get the same data: `threadToMarkdown(thread)`, `threadsToMarkdown(threads)` and `threadsToJson(threads)`.
+
+## Humans comment, AI works (optional)
+
+With `aiLoop` on, threads follow `open → claimed → in progress → fix ready → resolved`. Agents claim a thread, work, and report a fix with a PR link, commit and deploy; **only a human resolves** ("Looks good, resolve", or Reopen with a reply). Replies by agents carry an AI badge. The reference server exposes this as an agent API (`/agent/*`, bearer token, idempotent) plus webhooks (HMAC signed), and [`packages/mcp`](packages/mcp) (`pinthread-mcp`) exposes the same tools to MCP clients such as Claude Code. See [`examples/server`](examples/server). Without `aiLoop`, statuses stay open / resolved and none of this UI is shown.
 
 ## Make pins survive deploys
 

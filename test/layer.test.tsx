@@ -95,7 +95,7 @@ beforeEach(() => {
 
 const setup = (
   storage: StorageAdapter,
-  options: { user?: PinUser | null; onEvent?: (e: PinEvent) => void } = {},
+  options: { user?: PinUser | null; onEvent?: (e: PinEvent) => void; aiLoop?: boolean } = {},
 ) => {
   const user = userEvent.setup();
   const identity = { getUser: () => (options.user === undefined ? ada : options.user) };
@@ -105,6 +105,7 @@ const setup = (
       storage={storage}
       identity={identity}
       pollInterval={0}
+      aiLoop={options.aiLoop ?? false}
       {...(options.onEvent ? { onEvent: options.onEvent } : {})}
     />,
   );
@@ -125,8 +126,8 @@ describe('PinThreadLayer', () => {
     const storage = memoryStorage();
     const events: PinEvent[] = [];
     const { user } = setup(storage, { onEvent: (e) => void events.push(e) });
-    await screen.findByRole('toolbar');
-    await user.click(screen.getByRole('button', { name: /^Comment/ }));
+    await screen.findByRole('toolbar', { name: 'Comments control' });
+    await user.click(screen.getByRole('button', { name: 'Comment' }));
     expect(document.documentElement).toHaveClass('pt-commenting');
 
     await user.click(document.getElementById('other')!);
@@ -149,25 +150,39 @@ describe('PinThreadLayer', () => {
     const { user } = setup(storage);
     const onClick = vi.fn();
     document.getElementById('other')!.addEventListener('click', onClick);
-    await screen.findByRole('toolbar');
-    await user.click(screen.getByRole('button', { name: /^Comment/ }));
+    await screen.findByRole('toolbar', { name: 'Comments control' });
+    await user.click(screen.getByRole('button', { name: 'Comment' }));
     await user.click(document.getElementById('other')!);
     expect(onClick).not.toHaveBeenCalled();
   });
 
-  it('the C key toggles comment mode, but not while typing; Escape leaves it', async () => {
+  it('the chord toggles comment mode (not plain C), never while typing; Escape leaves it', async () => {
     const storage = memoryStorage();
     const { user } = setup(storage);
-    await screen.findByRole('toolbar');
+    await screen.findByRole('toolbar', { name: 'Comments control' });
     await user.keyboard('c');
+    expect(document.documentElement).not.toHaveClass('pt-commenting');
+    await user.keyboard('{Control>}{Shift>}c{/Shift}{/Control}');
     expect(document.documentElement).toHaveClass('pt-commenting');
     await user.keyboard('{Escape}');
     expect(document.documentElement).not.toHaveClass('pt-commenting');
     const input = document.createElement('input');
     document.body.appendChild(input);
     input.focus();
-    await user.keyboard('c');
+    await user.keyboard('{Control>}{Shift>}c{/Shift}{/Control}');
     expect(document.documentElement).not.toHaveClass('pt-commenting');
+  });
+
+  it('the cycle chord goes full -> minimised -> hidden -> full, and hidden shows nothing', async () => {
+    const { user } = setup(memoryStorage([thread('a', 1)]));
+    await screen.findByRole('button', { name: 'Open thread 1' });
+    await user.keyboard('{Control>}{Shift>}.{/Shift}{/Control}');
+    expect(screen.getByRole('button', { name: /^Expand comments control/ })).toBeInTheDocument();
+    await user.keyboard('{Control>}{Shift>}.{/Shift}{/Control}');
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open thread 1' })).not.toBeInTheDocument();
+    await user.keyboard('{Control>}{Shift>}.{/Shift}{/Control}');
+    expect(await screen.findByRole('toolbar', { name: 'Comments control' })).toBeInTheDocument();
   });
 
   it('opens a thread from its pin: reply, resolve, reopen, edit and delete own comments', async () => {
@@ -204,8 +219,8 @@ describe('PinThreadLayer', () => {
     await waitFor(() => expect(screen.queryByTestId('pt-popover')).not.toBeInTheDocument());
     expect(events.map((e) => e.type)).toEqual([
       'comment.added',
-      'thread.resolved',
-      'thread.reopened',
+      'thread.status_changed',
+      'thread.status_changed',
       'comment.edited',
       'thread.deleted',
     ]);
@@ -224,7 +239,7 @@ describe('PinThreadLayer', () => {
     const storage = memoryStorage([thread('a', 1), thread('b', 2, { status: 'resolved' })]);
     const { user } = setup(storage);
     await screen.findByRole('button', { name: 'Open thread 1' });
-    await user.click(screen.getByRole('button', { name: 'Show comments list' }));
+    await user.click(screen.getByRole('button', { name: /^Threads, \d+ open/ }));
     const side = await screen.findByTestId('pt-sidebar');
     expect(within(side).getByText('1 open, 1 resolved')).toBeInTheDocument();
     expect(within(side).queryByRole('button', { name: 'Thread 2' })).not.toBeInTheDocument();
@@ -241,8 +256,8 @@ describe('PinThreadLayer', () => {
       anchor: { selector: '#gone', offsetX: 0, offsetY: 0, pageX: 5, pageY: 5 },
     });
     const { user } = setup(memoryStorage([orphan]));
-    await screen.findByRole('toolbar');
-    await user.click(screen.getByRole('button', { name: 'Show comments list' }));
+    await screen.findByRole('toolbar', { name: 'Comments control' });
+    await user.click(screen.getByRole('button', { name: /^Threads, \d+ open/ }));
     const side = await screen.findByTestId('pt-sidebar');
     expect(within(side).getByText('Detached (1)')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open thread 1' })).not.toBeInTheDocument();
@@ -254,7 +269,7 @@ describe('PinThreadLayer', () => {
     const pop = await screen.findByTestId('pt-popover');
     expect(within(pop).getByText('Sign in to reply.')).toBeInTheDocument();
     expect(within(pop).queryByRole('button', { name: 'Resolve' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Comment/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Comment' })).not.toBeInTheDocument();
   });
 
   it('keeps the text and shows the error when saving fails; onEvent errors never undo the action', async () => {
@@ -317,8 +332,202 @@ describe('PinThreadLayer', () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
     });
-    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
+    expect(screen.queryByRole('toolbar', { name: 'Comments control' })).not.toBeInTheDocument();
     expect(storage.list).not.toHaveBeenCalled();
     expect(getUser).not.toHaveBeenCalled();
+  });
+
+  it('creating a thread sends the AI context (selector, tag, route, app) scrubbed', async () => {
+    document.getElementById('other')!.textContent = 'Call 555 123 4567 or ada@example.com';
+    const storage = memoryStorage();
+    const user = userEvent.setup();
+    render(
+      <PinThreadLayer
+        pageKey="/page"
+        storage={storage}
+        identity={{ getUser: () => ada }}
+        pollInterval={0}
+        route="/projects/:id"
+        app={{ name: 'demo', env: 'staging', commit: 'a1b2c3d' }}
+      />,
+    );
+    await screen.findByRole('toolbar', { name: 'Comments control' });
+    await user.click(screen.getByRole('button', { name: 'Comment' }));
+    await user.click(document.getElementById('other')!);
+    const draft = await screen.findByTestId('pt-draft');
+    await user.type(within(draft).getByRole('textbox'), 'hello{Enter}');
+    await waitFor(() => expect(storage.createThread).toHaveBeenCalled());
+    const ctx = storage.createThread.mock.calls[0]![0].context!;
+    expect(ctx.selector).toBe('#other');
+    expect(ctx.tag).toBe('p');
+    expect(ctx.route).toBe('/projects/:id');
+    expect(ctx.app).toEqual({ name: 'demo', env: 'staging', commit: 'a1b2c3d' });
+    expect(ctx.textSnippet).toBe('Call [phone] or [email]');
+    expect(JSON.stringify(ctx)).not.toMatch(/ada@example|555 123/);
+  });
+
+  it('is optimistic: the pin and the reply show before the server answers, and roll back on failure', async () => {
+    let release!: () => void;
+    const storage = memoryStorage([thread('a', 1)]);
+    const slow = storage.reply.getMockImplementation()!;
+    storage.reply.mockImplementationOnce(
+      (id: string, body: string) =>
+        new Promise((resolve, reject) => {
+          release = () => reject(new Error('Server said no'));
+          void slow;
+          void id;
+          void body;
+          void resolve;
+        }),
+    );
+    const { user } = setup(storage);
+    await user.click(await screen.findByRole('button', { name: 'Open thread 1' }));
+    const pop = await screen.findByTestId('pt-popover');
+    await user.type(within(pop).getByRole('textbox', { name: 'Reply' }), 'quick one{Enter}');
+    expect(await within(pop).findByText('quick one')).toBeInTheDocument();
+    release();
+    expect(await within(pop).findByRole('alert')).toHaveTextContent('Server said no');
+    await waitFor(() =>
+      expect(
+        within(pop).queryByText('quick one', { selector: '.pt-comment-body' }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(within(pop).getByRole('textbox', { name: 'Reply' })).toHaveValue('quick one');
+  });
+
+  it('shows the AI loop: AI badge, fix-ready card with artifacts, Looks good resolves, Reopen reopens', async () => {
+    const agent: PinUser = { id: 'bot', name: 'Claude', kind: 'agent' };
+    const fix = thread('a', 1, {
+      status: 'fix_ready',
+      claimedBy: agent,
+      artifacts: [
+        { kind: 'pull_request', url: 'https://example.com/pr/3', label: 'PR #3' },
+        { kind: 'deploy', label: 'staging' },
+      ],
+      comments: [
+        { id: 'c1', author: bob, body: 'cost is off', createdAt: new Date().toISOString() },
+        { id: 'c2', author: agent, body: 'Claimed, on it.', createdAt: new Date().toISOString() },
+        {
+          id: 'c3',
+          author: agent,
+          body: 'Status: fix ready',
+          createdAt: new Date().toISOString(),
+          event: { status: 'fix_ready' },
+        },
+      ],
+    });
+    const storage = memoryStorage([fix]);
+    const { user } = setup(storage, { aiLoop: true });
+    await user.click(await screen.findByRole('button', { name: 'Open thread 1' }));
+    const pop = await screen.findByTestId('pt-popover');
+    expect(within(pop).getByText('AI')).toBeInTheDocument();
+    expect(within(pop).getByText('Fix ready', { selector: '.pt-chip' })).toBeInTheDocument();
+    const card = within(pop).getByTestId('pt-fix-ready');
+    expect(within(card).getByRole('link', { name: 'PR #3' })).toHaveAttribute(
+      'href',
+      'https://example.com/pr/3',
+    );
+    expect(within(pop).getByText(/Status: fix ready/)).toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'Looks good, resolve' }));
+    await waitFor(() => expect(storage.setStatus).toHaveBeenCalledWith('a', 'resolved'));
+  });
+
+  it('Reopen from the fix-ready card asks the storage to reopen', async () => {
+    const fix = thread('a', 1, {
+      status: 'fix_ready',
+      claimedBy: { id: 'bot', name: 'Claude', kind: 'agent' },
+    });
+    const storage = memoryStorage([fix]);
+    const { user } = setup(storage, { aiLoop: true });
+    await user.click(await screen.findByRole('button', { name: 'Open thread 1' }));
+    await user.click(
+      within(await screen.findByTestId('pt-fix-ready')).getByRole('button', { name: 'Reopen' }),
+    );
+    await waitFor(() => expect(storage.setStatus).toHaveBeenCalledWith('a', 'open'));
+  });
+
+  it('the context chip expands and copies the thread for AI as Markdown', async () => {
+    const withCtx = thread('a', 1, {
+      context: {
+        pageUrl: 'https://app.example.com/p',
+        selector: '#price',
+        tag: 'div',
+        domPath: 'main > div',
+        boundingBox: { x: 1, y: 2, width: 3, height: 4 },
+        viewport: { width: 1440, height: 900 },
+        userAgent: 'UA',
+        capturedAt: '2026-12-04T10:00:00Z',
+      },
+    });
+    const { user } = setup(memoryStorage([withCtx]), { aiLoop: true });
+    await user.click(await screen.findByRole('button', { name: 'Open thread 1' }));
+    const pop = await screen.findByTestId('pt-popover');
+    await user.click(within(pop).getByRole('button', { name: /Context for AI/ }));
+    expect(within(pop).getByTestId('pt-context-body')).toHaveTextContent('#price');
+    await user.click(within(pop).getByRole('button', { name: 'Copy for AI (Markdown)' }));
+    // user-event installs its own clipboard stub on navigator, read the copied text back from it
+    const copied = await waitFor(async () => {
+      const text = await navigator.clipboard.readText();
+      expect(text).not.toBe('');
+      return text;
+    });
+    expect(copied).toContain('# Thread 1 on /page');
+    expect(copied).toContain('`#price`');
+  });
+
+  it('sidebar filters: Fix ready and Mine', async () => {
+    const mine = thread('m', 1, {
+      comments: [{ id: 'm1', author: ada, body: 'mine', createdAt: new Date().toISOString() }],
+    });
+    const fix = thread('f', 2, { status: 'fix_ready' });
+    const { user } = setup(memoryStorage([mine, fix]), { aiLoop: true });
+    await screen.findByRole('button', { name: 'Open thread 1' });
+    await user.click(screen.getByRole('button', { name: /^Threads, \d+ open/ }));
+    const side = await screen.findByTestId('pt-sidebar');
+    await user.click(within(side).getByRole('button', { name: 'Fix ready' }));
+    expect(within(side).queryByRole('button', { name: 'Thread 1' })).not.toBeInTheDocument();
+    expect(within(side).getByRole('button', { name: 'Thread 2' })).toBeInTheDocument();
+    await user.click(within(side).getByRole('button', { name: 'Mine' }));
+    expect(within(side).getByRole('button', { name: 'Thread 1' })).toBeInTheDocument();
+    expect(within(side).queryByRole('button', { name: 'Thread 2' })).not.toBeInTheDocument();
+  });
+
+  it('applies the theme attribute', async () => {
+    render(
+      <PinThreadLayer
+        pageKey="/page"
+        storage={memoryStorage()}
+        identity={{ getUser: () => ada }}
+        pollInterval={0}
+        theme="dark"
+      />,
+    );
+    await screen.findByRole('toolbar', { name: 'Comments control' });
+    expect(document.querySelector('.pt-root')).toHaveAttribute('data-theme', 'dark');
+  });
+
+  it('hides the AI-only UI by default (no fix-ready card, no context chip, no Fix ready filter)', async () => {
+    const t = thread('a', 1, {
+      status: 'fix_ready',
+      claimedBy: { id: 'bot', name: 'Claude', kind: 'agent' },
+      context: {
+        pageUrl: 'https://app.example.com/p',
+        selector: '#price',
+        tag: 'div',
+        domPath: 'main > div',
+        boundingBox: { x: 1, y: 2, width: 3, height: 4 },
+        viewport: { width: 1440, height: 900 },
+        userAgent: 'UA',
+        capturedAt: '2026-12-04T10:00:00Z',
+      },
+    });
+    const { user } = setup(memoryStorage([t]));
+    await user.click(await screen.findByRole('button', { name: 'Open thread 1' }));
+    const pop = await screen.findByTestId('pt-popover');
+    expect(within(pop).queryByTestId('pt-fix-ready')).not.toBeInTheDocument();
+    expect(within(pop).queryByRole('button', { name: /Context for AI/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Threads, \d+ open/ }));
+    const side = await screen.findByTestId('pt-sidebar');
+    expect(within(side).queryByRole('button', { name: 'Fix ready' })).not.toBeInTheDocument();
   });
 });

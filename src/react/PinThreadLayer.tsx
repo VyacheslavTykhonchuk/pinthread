@@ -1,10 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { anchorFromPoint, pinPosition, type PinPosition } from '../core/anchor';
-import { colorFor } from '../core/avatar';
+import { colorFor, initials } from '../core/avatar';
+import { captureContext } from '../core/context';
+import { DEFAULT_DOCK_STORAGE_KEY } from '../core/dock';
+import { type Scrubber } from '../core/scrub';
+import {
+  DEFAULT_COMMENT_CHORD,
+  DEFAULT_CYCLE_CHORD,
+  detectPlatform,
+  formatChord,
+  matchesChord,
+  isTypingTarget,
+  parseChord,
+} from '../core/shortcuts';
+import type { ThreadFilter } from '../core/status';
 import {
   addComment,
-  countByStatus,
+  openCount as countOpen,
   removeComment,
   removeThread,
   replaceComment,
@@ -12,6 +25,7 @@ import {
   visibleThreads,
 } from '../core/threads';
 import type {
+  AppInfo,
   IdentityAdapter,
   PinAnchor,
   PinComment,
@@ -20,12 +34,15 @@ import type {
   PinThread,
   PinUser,
   StorageAdapter,
+  ThreadContext,
+  ThreadStatus,
 } from '../core/types';
 import { Composer } from './Composer';
+import { Dock } from './Dock';
 import { Sidebar } from './Sidebar';
 import { ThreadPopover } from './ThreadPopover';
-import { Toolbar } from './Toolbar';
 import { injectStyles } from './styles';
+import { useDock } from './useDock';
 import { usePositions } from './usePositions';
 import { useThreads } from './useThreads';
 
@@ -34,44 +51,66 @@ export interface PinThreadLayerProps {
   readonly pageKey: string;
   readonly storage: StorageAdapter;
   readonly identity: IdentityAdapter;
-  /** Side effects after a successful change (see PinEventHandler). */
+  /** Side effects after a successful change (see PinEventHandler). Events carry `thread.context` for automations. */
   readonly onEvent?: PinEventHandler;
   /** Every failure (load, save, onEvent) is reported here; the UI also shows save errors inline. */
   readonly onError?: (error: unknown, context: { readonly action: string }) => void;
   /** Poll the storage every N ms for other people's changes. 0 disables. Default 15000. */
   readonly pollInterval?: number;
-  /** Key that toggles comment mode, or false for none. Default 'c'. */
-  readonly shortcut?: string | false;
+  /** Chord that toggles comment mode. Default `Mod+Shift+C` (Cmd on macOS, Ctrl elsewhere). Never fires while typing. */
+  readonly commentChord?: string;
+  /** Chord that cycles the control between full, minimised and hidden. Default `Mod+Shift+.`. */
+  readonly cycleChord?: string;
   /** Attributes that identify elements across deploys. Default: data-pinthread-id, data-testid, data-cy, id. */
   readonly anchorAttributes?: readonly string[];
   /** Render nothing when false (feature flag, allowlist). Default true. */
   readonly enabled?: boolean;
-  /** Accent colour of the toolbar and draft pin. */
+  /** Show the AI loop UI (claimed / in progress / fix-ready card, "Copy for AI" context chip, Fix ready filter). Default false. */
+  readonly aiLoop?: boolean;
+  /** `auto` follows the OS. Default `auto`. */
+  readonly theme?: 'light' | 'dark' | 'auto';
+  /** Accent colour (overrides `--pt-accent`). */
   readonly accent?: string;
+  /** Route template of the current page (`/projects/:id`), recorded in the AI context. */
+  readonly route?: string;
+  /** App name, environment, version and commit, recorded in the AI context. */
+  readonly app?: AppInfo;
+  /** Replace the PII scrubber used for captured context (see `createScrubber`). */
+  readonly scrubber?: Scrubber;
+  /** Add or override context fields for the clicked element (for example your own component info). */
+  readonly extendContext?: (element: Element, context: ThreadContext) => Partial<ThreadContext>;
+  /** localStorage key for the control's mode and position. Include the user id to remember it per user. */
+  readonly dockStorageKey?: string;
+  /** Extra line under a thread (for example a link to the tracker). */
+  readonly renderFooter?: (thread: PinThread) => React.ReactNode;
+  /** Content of the control's settings popover. */
+  readonly renderSettings?: (close: () => void) => React.ReactNode;
 }
 
-const POPOVER_WIDTH = 340;
-
-function isTyping(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
-}
+const POPOVER_WIDTH = 352;
+let tempSeq = 0;
+const tempId = (prefix: string): string => `tmp-${prefix}-${++tempSeq}`;
 
 function popoverStyle(pos: PinPosition): React.CSSProperties {
   const scrollX = window.scrollX;
   const scrollY = window.scrollY;
   const right = pos.x + 24 + POPOVER_WIDTH <= scrollX + window.innerWidth - 8;
   return {
-    left: right ? pos.x + 24 : Math.max(scrollX + 8, pos.x - 20 - POPOVER_WIDTH),
+    left: right ? pos.x + 24 : Math.max(scrollX + 8, pos.x - 22 - POPOVER_WIDTH),
     top: Math.max(scrollY + 8, pos.y - 40),
   };
 }
 
-/** The whole comment layer: pins on the page, comment mode, thread popover, side list and toolbar. Mount it once. */
+/** The whole comment layer: pins on the page, comment mode, thread popover, side list and the floating control. Mount it once. */
 export function PinThreadLayer(props: PinThreadLayerProps) {
   // Disabled means nothing runs: no storage call, no identity call, no listeners.
   if (props.enabled === false) return null;
   return <Layer {...props} />;
+}
+
+interface Draft {
+  readonly anchor: PinAnchor;
+  readonly context: ThreadContext | null;
 }
 
 function Layer(props: PinThreadLayerProps) {
@@ -82,19 +121,30 @@ function Layer(props: PinThreadLayerProps) {
     onEvent,
     onError,
     pollInterval = 15000,
-    shortcut = 'c',
+    commentChord = DEFAULT_COMMENT_CHORD,
+    cycleChord = DEFAULT_CYCLE_CHORD,
     anchorAttributes,
-    enabled = true,
+    theme = 'auto',
+    aiLoop = false,
     accent,
+    route,
+    app,
+    scrubber,
+    extendContext,
+    dockStorageKey,
+    renderFooter,
+    renderSettings,
   } = props;
   const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
   const [user, setUser] = useState<PinUser | null>(null);
   const [commenting, setCommenting] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<PinAnchor | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [showResolved, setShowResolved] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [filter, setFilter] = useState<ThreadFilter>('all');
   const [now, setNow] = useState(() => Date.now());
+  const inflight = useRef(0);
 
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
@@ -106,26 +156,37 @@ function Layer(props: PinThreadLayerProps) {
   const { threads, loading, setThreads } = useThreads(
     storage,
     pageKey,
-    enabled ? pollInterval : 0,
+    pollInterval,
     report,
+    () => inflight.current > 0,
   );
-  const positions = usePositions(threads, enabled && rootEl !== null);
+  const positions = usePositions(threads, rootEl !== null);
+  const storageKey = dockStorageKey ?? DEFAULT_DOCK_STORAGE_KEY;
+  const dock = useDock({ storageKey });
+  const platform = useMemo(() => detectPlatform(), []);
+  const commentParsed = useMemo(() => parseChord(commentChord), [commentChord]);
+  const cycleParsed = useMemo(() => parseChord(cycleChord), [cycleChord]);
 
   // Mount point and styles (client only).
   useEffect(() => {
-    if (!enabled) return undefined;
     injectStyles(document);
     const el = document.createElement('div');
     el.className = 'pt-root';
     el.setAttribute('data-pinthread-root', '');
-    if (accent) el.style.setProperty('--pt-accent', accent);
     document.body.appendChild(el);
     setRootEl(el);
     return () => {
       el.remove();
       setRootEl(null);
     };
-  }, [enabled, accent]);
+  }, []);
+
+  useEffect(() => {
+    if (!rootEl) return;
+    rootEl.setAttribute('data-theme', theme);
+    if (accent) rootEl.style.setProperty('--pt-accent', accent);
+    else rootEl.style.removeProperty('--pt-accent');
+  }, [rootEl, theme, accent]);
 
   useEffect(() => {
     let alive = true;
@@ -157,6 +218,23 @@ function Layer(props: PinThreadLayerProps) {
     [onEvent, user, report],
   );
 
+  /** Run a save with an optimistic local change. `rollback` runs when the save fails; the error is rethrown to the UI. */
+  const optimistic = useCallback(
+    async <T,>(apply: () => void, save: () => Promise<T>, rollback: () => void): Promise<T> => {
+      inflight.current += 1;
+      apply();
+      try {
+        return await save();
+      } catch (error) {
+        rollback();
+        throw error;
+      } finally {
+        inflight.current -= 1;
+      }
+    },
+    [],
+  );
+
   // Comment mode: capture the next click anywhere outside the layer.
   useEffect(() => {
     if (!commenting || !rootEl) return undefined;
@@ -166,17 +244,25 @@ function Layer(props: PinThreadLayerProps) {
       if (!(target instanceof Element) || rootEl.contains(target)) return;
       event.preventDefault();
       event.stopPropagation();
+      const anchorOptions = {
+        ...(anchorAttributes ? { anchorAttributes } : {}),
+        ignoreRoot: rootEl,
+      };
+      const anchor = anchorFromPoint(target, { x: event.clientX, y: event.clientY }, anchorOptions);
+      let context: ThreadContext | null = null;
+      try {
+        context = captureContext(target, {
+          ...anchorOptions,
+          ...(route ? { route } : {}),
+          ...(app ? { app } : {}),
+          ...(scrubber ? { scrubber } : {}),
+        });
+        if (extendContext) context = { ...context, ...extendContext(target, context) };
+      } catch (e) {
+        report(e, 'context');
+      }
       setSelectedId(null);
-      setDraft(
-        anchorFromPoint(
-          target,
-          { x: event.clientX, y: event.clientY },
-          {
-            ...(anchorAttributes ? { anchorAttributes } : {}),
-            ignoreRoot: rootEl,
-          },
-        ),
-      );
+      setDraft({ anchor, context });
       setCommenting(false);
     };
     document.addEventListener('click', onClick, true);
@@ -184,11 +270,10 @@ function Layer(props: PinThreadLayerProps) {
       document.documentElement.classList.remove('pt-commenting');
       document.removeEventListener('click', onClick, true);
     };
-  }, [commenting, rootEl, anchorAttributes]);
+  }, [commenting, rootEl, anchorAttributes, route, app, scrubber, extendContext, report]);
 
-  // Keyboard: shortcut toggles comment mode, Escape backs out one level.
+  // Keyboard: the two chords (never while typing), Escape backs out one level.
   useEffect(() => {
-    if (!enabled) return undefined;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         if (draft) setDraft(null);
@@ -196,23 +281,20 @@ function Layer(props: PinThreadLayerProps) {
         else if (selectedId) setSelectedId(null);
         return;
       }
-      if (
-        shortcut &&
-        user &&
-        event.key.toLowerCase() === shortcut.toLowerCase() &&
-        !event.metaKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
-        !isTyping(event.target)
-      ) {
+      if (isTypingTarget(event.target)) return;
+      if (matchesChord(event, cycleParsed, platform)) {
+        event.preventDefault();
+        dock.cycle();
+      } else if (user && matchesChord(event, commentParsed, platform)) {
         event.preventDefault();
         setDraft(null);
+        if (dock.mode !== 'full') dock.setMode('full');
         setCommenting((value) => !value);
       }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [enabled, shortcut, user, draft, commenting, selectedId]);
+  }, [cycleParsed, commentParsed, platform, dock, user, draft, commenting, selectedId]);
 
   const selected = useMemo(
     () => threads.find((t) => t.id === selectedId) ?? null,
@@ -226,20 +308,58 @@ function Layer(props: PinThreadLayerProps) {
     () => visibleThreads(threads, showResolved).filter((t) => !detachedIds.has(t.id)),
     [threads, showResolved, detachedIds],
   );
-  const counts = countByStatus(threads);
 
   const create = async (body: string) => {
-    if (!draft) return;
-    const thread = await storage.createThread({ pageKey, anchor: draft, body });
-    setThreads((current) => upsertThread(current, thread));
+    if (!draft || !user) return;
+    const provisional: PinThread = {
+      id: tempId('thread'),
+      pageKey,
+      number: threads.reduce((max, t) => Math.max(max, t.number), 0) + 1,
+      anchor: draft.anchor,
+      comments: [
+        { id: tempId('comment'), author: user, body, createdAt: new Date().toISOString() },
+      ],
+      status: 'open',
+      ...(draft.context ? { context: draft.context } : {}),
+      createdAt: new Date().toISOString(),
+    };
+    const thread = await optimistic(
+      () => setThreads((current) => upsertThread(current, provisional)),
+      () =>
+        storage.createThread({
+          pageKey,
+          anchor: draft.anchor,
+          body,
+          ...(draft.context ? { context: draft.context } : {}),
+        }),
+      () => setThreads((current) => removeThread(current, provisional.id)),
+    );
+    setThreads((current) => upsertThread(removeThread(current, provisional.id), thread));
     setDraft(null);
     setSelectedId(thread.id);
     emit({ type: 'thread.created', thread });
   };
 
   const reply = async (thread: PinThread, body: string) => {
-    const comment = await storage.reply(thread.id, body);
-    setThreads((current) => addComment(current, thread.id, comment));
+    if (!user) return;
+    const provisional: PinComment = {
+      id: tempId('comment'),
+      author: user,
+      body,
+      createdAt: new Date().toISOString(),
+    };
+    const comment = await optimistic(
+      () => setThreads((current) => addComment(current, thread.id, provisional)),
+      () => storage.reply(thread.id, body),
+      () => setThreads((current) => removeComment(current, thread.id, provisional.id)),
+    );
+    setThreads((current) =>
+      replaceComment(current, thread.id, comment).map((t) =>
+        t.id === thread.id
+          ? { ...t, comments: t.comments.map((c) => (c.id === provisional.id ? comment : c)) }
+          : t,
+      ),
+    );
     emit({
       type: 'comment.added',
       thread: { ...thread, comments: [...thread.comments, comment] },
@@ -247,34 +367,52 @@ function Layer(props: PinThreadLayerProps) {
     });
   };
 
-  const toggleStatus = async (thread: PinThread) => {
-    const updated = await storage.setStatus(
-      thread.id,
-      thread.status === 'open' ? 'resolved' : 'open',
+  const setStatus = async (thread: PinThread, to: 'open' | 'resolved') => {
+    const from: ThreadStatus = thread.status;
+    if (from === to) return;
+    const updated = await optimistic(
+      () => setThreads((current) => upsertThread(current, { ...thread, status: to })),
+      () => storage.setStatus(thread.id, to),
+      () => setThreads((current) => upsertThread(current, thread)),
     );
     setThreads((current) => upsertThread(current, updated));
-    emit({
-      type: updated.status === 'resolved' ? 'thread.resolved' : 'thread.reopened',
-      thread: updated,
-    });
+    emit({ type: 'thread.status_changed', thread: updated, from, to: updated.status });
   };
 
   const edit = async (thread: PinThread, comment: PinComment, body: string) => {
-    const updated = await storage.editComment(thread.id, comment.id, body);
+    const updated = await optimistic(
+      () =>
+        setThreads((current) =>
+          replaceComment(current, thread.id, {
+            ...comment,
+            body,
+            editedAt: new Date().toISOString(),
+          }),
+        ),
+      () => storage.editComment(thread.id, comment.id, body),
+      () => setThreads((current) => replaceComment(current, thread.id, comment)),
+    );
     setThreads((current) => replaceComment(current, thread.id, updated));
     emit({ type: 'comment.edited', thread, comment: updated });
   };
 
   const remove = async (thread: PinThread, comment: PinComment) => {
-    await storage.deleteComment(thread.id, comment.id);
-    if (thread.comments[0]?.id === comment.id) {
-      setThreads((current) => removeThread(current, thread.id));
-      setSelectedId(null);
-      emit({ type: 'thread.deleted', thread });
-    } else {
-      setThreads((current) => removeComment(current, thread.id, comment.id));
-      emit({ type: 'comment.deleted', thread, commentId: comment.id });
-    }
+    const isRoot = thread.comments[0]?.id === comment.id;
+    await optimistic(
+      () => {
+        setThreads((current) =>
+          isRoot ? removeThread(current, thread.id) : removeComment(current, thread.id, comment.id),
+        );
+        if (isRoot) setSelectedId(null);
+      },
+      () => storage.deleteComment(thread.id, comment.id),
+      () => setThreads((current) => upsertThread(current, thread)),
+    );
+    emit(
+      isRoot
+        ? { type: 'thread.deleted', thread }
+        : { type: 'comment.deleted', thread, commentId: comment.id },
+    );
   };
 
   const selectFromSidebar = (thread: PinThread) => {
@@ -285,45 +423,54 @@ function Layer(props: PinThreadLayerProps) {
       window.scrollTo({ top: Math.max(0, pos.y - 160), behavior: 'smooth' });
   };
 
-  if (!enabled || !rootEl) return null;
+  if (!rootEl) return null;
 
   const canComment = user !== null;
-  const draftPos = draft ? pinPosition(draft, document) : null;
+  const hidden = dock.mode === 'hidden';
+  const draftPos = draft ? pinPosition(draft.anchor, document) : null;
   const selectedPos = selected
     ? (positions.get(selected.id) ?? pinPosition(selected.anchor, document))
     : null;
+  const openCount = countOpen(threads);
 
   return createPortal(
     <>
-      {pinned.map((thread) => {
-        const pos = positions.get(thread.id);
-        if (!pos) return null;
-        const author = thread.comments[0]?.author;
-        return (
-          <button
-            key={thread.id}
-            type="button"
-            className="pt-pin"
-            data-selected={thread.id === selectedId}
-            data-resolved={thread.status === 'resolved'}
-            aria-label={`Open thread ${thread.number}`}
-            style={{ left: pos.x, top: pos.y }}
-            onClick={() => {
-              setDraft(null);
-              setSelectedId((id) => (id === thread.id ? null : thread.id));
-            }}
-          >
-            <span
-              className="pt-pin-face"
-              style={{ background: colorFor(author?.id ?? String(thread.number)) }}
+      {!hidden &&
+        pinned.map((thread) => {
+          const pos = positions.get(thread.id);
+          if (!pos) return null;
+          const author = thread.comments.find((c) => !c.event)?.author;
+          return (
+            <button
+              key={thread.id}
+              type="button"
+              className="pt-pin"
+              data-selected={thread.id === selectedId}
+              data-resolved={thread.status === 'resolved'}
+              data-status={thread.status}
+              aria-label={`Open thread ${thread.number}`}
+              style={{ left: pos.x, top: pos.y }}
+              onClick={() => {
+                setDraft(null);
+                setSelectedId((id) => (id === thread.id ? null : thread.id));
+              }}
             >
-              {thread.number}
-            </span>
-          </button>
-        );
-      })}
+              <span
+                className="pt-pin-face"
+                style={{ background: colorFor(author?.id ?? String(thread.number)) }}
+              >
+                {author?.avatarUrl ? (
+                  <img src={author.avatarUrl} alt="" />
+                ) : (
+                  initials(author?.name ?? '?')
+                )}
+              </span>
+              <span className="pt-pin-badge">{thread.number}</span>
+            </button>
+          );
+        })}
 
-      {draft && draftPos && (
+      {!hidden && draft && draftPos && (
         <>
           <span className="pt-pin" data-draft="true" style={{ left: draftPos.x, top: draftPos.y }}>
             <span className="pt-pin-face">+</span>
@@ -357,45 +504,58 @@ function Layer(props: PinThreadLayerProps) {
         </>
       )}
 
-      {selected && selectedPos && (
+      {!hidden && selected && selectedPos && (
         <ThreadPopover
           thread={selected}
           user={user}
           now={now}
           style={popoverStyle(selectedPos)}
+          aiLoop={aiLoop}
+          footer={renderFooter?.(selected)}
           onClose={() => setSelectedId(null)}
           onReply={(body) => reply(selected, body)}
-          onToggleStatus={() => toggleStatus(selected)}
+          onSetStatus={(to) => setStatus(selected, to)}
           onEdit={(comment, body) => edit(selected, comment, body)}
           onDelete={(comment) => remove(selected, comment)}
         />
       )}
 
-      {sidebarOpen && (
+      {!hidden && sidebarOpen && (
         <Sidebar
           threads={threads}
           detachedIds={detachedIds}
           selectedId={selectedId}
           showResolved={showResolved}
+          filter={filter}
+          aiLoop={aiLoop}
+          user={user}
           now={now}
           loading={loading}
           onSelect={selectFromSidebar}
+          onFilter={setFilter}
           onToggleShowResolved={() => setShowResolved((value) => !value)}
           onClose={() => setSidebarOpen(false)}
         />
       )}
 
-      <Toolbar
+      <Dock
+        mode={dock.mode}
+        onModeChange={dock.setMode}
         commenting={commenting}
-        shortcut={shortcut}
-        canComment={canComment}
-        sidebarOpen={sidebarOpen}
-        openCount={counts.open}
         onToggleComment={() => {
           setDraft(null);
           setCommenting((value) => !value);
         }}
-        onToggleSidebar={() => setSidebarOpen((value) => !value)}
+        commentChord={formatChord(commentParsed, platform)}
+        cycleChord={formatChord(cycleParsed, platform)}
+        openCount={openCount}
+        threadsOpen={sidebarOpen}
+        onToggleThreads={() => setSidebarOpen((value) => !value)}
+        showResolved={showResolved}
+        onToggleShowResolved={() => setShowResolved((value) => !value)}
+        canComment={canComment}
+        storageKey={storageKey}
+        {...(renderSettings ? { renderSettings } : {})}
       />
     </>,
     rootEl,

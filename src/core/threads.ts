@@ -1,4 +1,5 @@
 import type { PinComment, PinThread, ThreadStatus } from './types';
+import { isResolved } from './status';
 
 /** Pure helpers over the thread list, used by the UI and easy to test. */
 
@@ -48,14 +49,23 @@ export function removeComment(
 }
 
 export function countByStatus(threads: readonly PinThread[]): Record<ThreadStatus, number> {
-  return threads.reduce<Record<ThreadStatus, number>>(
-    (acc, t) => ({ ...acc, [t.status]: acc[t.status] + 1 }),
-    { open: 0, resolved: 0 },
-  );
+  const counts: Record<ThreadStatus, number> = {
+    open: 0,
+    claimed: 0,
+    in_progress: 0,
+    fix_ready: 0,
+    resolved: 0,
+  };
+  for (const t of threads) counts[t.status] += 1;
+  return counts;
 }
 
+/** Threads that are not resolved yet (what the badge counts). */
+export const openCount = (threads: readonly PinThread[]): number =>
+  threads.filter((t) => !isResolved(t)).length;
+
 export function visibleThreads(threads: readonly PinThread[], showResolved: boolean): PinThread[] {
-  return showResolved ? [...threads] : threads.filter((t) => t.status === 'open');
+  return showResolved ? [...threads] : threads.filter((t) => !isResolved(t));
 }
 
 /** True when a poll result differs from the current list (so the UI only re-renders on a real change). */
@@ -67,6 +77,8 @@ export function threadsChanged(a: readonly PinThread[], b: readonly PinThread[])
       !o ||
       t.id !== o.id ||
       t.status !== o.status ||
+      t.claimedBy?.id !== o.claimedBy?.id ||
+      (t.artifacts?.length ?? 0) !== (o.artifacts?.length ?? 0) ||
       t.comments.length !== o.comments.length ||
       t.comments.some(
         (c, j) =>

@@ -2,6 +2,7 @@ import type {
   CreateThreadInput,
   PinComment,
   PinThread,
+  SetStatusOptions,
   StorageAdapter,
   ThreadStatus,
 } from '../core/types';
@@ -84,11 +85,14 @@ export function createRestAdapter(options: RestAdapterOptions): StorageAdapter {
         })
       ).comment;
     },
-    async setStatus(threadId, status: ThreadStatus) {
+    async setStatus(threadId, status: ThreadStatus, options?: SetStatusOptions) {
       return (
         await call<{ thread: PinThread }>(`/threads/${enc(threadId)}`, {
           method: 'PATCH',
-          body: JSON.stringify({ status }),
+          body: JSON.stringify({
+            status,
+            ...(options?.artifacts ? { artifacts: options.artifacts } : {}),
+          }),
         })
       ).thread;
     },
