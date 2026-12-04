@@ -4,6 +4,7 @@
 #     searched in the working tree AND the whole git history;
 #  2. gitleaks findings (secrets) in the history;
 #  3. commit authors/committers that are not a noreply address.
+# The history check starts after a baseline commit (kept outside the repo): history that is already public is not rewritten.
 # In CI only 2 and 3 run (the denylist is not in the repo on purpose).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -14,7 +15,10 @@ if [ -f "$DENY" ]; then
   if git grep -nIiE "$pattern" -- . ':!pnpm-lock.yaml' >/tmp/.pinthread-leak 2>/dev/null; then
     echo "LEAK: denylist term in the working tree:"; head -5 /tmp/.pinthread-leak; fail=1
   fi
-  if git log -p --all | grep -v '^Author:' | grep -iE "$pattern" | grep -v '^[-+ ]*$' >/tmp/.pinthread-leak 2>/dev/null; then
+  base="$(cat "${PINTHREAD_HISTORY_BASELINE:-$HOME/.config/pinthread/history-baseline}" 2>/dev/null || true)"
+  range="--all"
+  [ -n "$base" ] && range="$base..HEAD"
+  if git log -p $range | grep -E '^\+[^+]' | grep -iE "$pattern" | grep -v '^[-+ ]*$' >/tmp/.pinthread-leak 2>/dev/null; then
     echo "LEAK: denylist term in the git history:"; head -5 /tmp/.pinthread-leak; fail=1
   fi
   rm -f /tmp/.pinthread-leak

@@ -54,8 +54,8 @@ const seed: PinThread[] = [
     createdAt: ago(75),
     externalLinks: [
       {
-        label: 'TICKET-34396',
-        url: 'https://tracker.example.com/browse/TICKET-34396?focusedCommentId=9',
+        label: 'TICKET-128',
+        url: 'https://tracker.example.com/browse/TICKET-128?focusedCommentId=9',
       },
     ],
     context: {

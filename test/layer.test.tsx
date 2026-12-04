@@ -683,13 +683,13 @@ describe('PinThreadLayer', () => {
     const t = thread('a', 1, {
       externalLinks: [
         {
-          label: 'TICKET-34396',
-          url: 'https://tracker.example.com/browse/TICKET-34396?focusedCommentId=9',
+          label: 'TICKET-128',
+          url: 'https://tracker.example.com/browse/TICKET-128?focusedCommentId=9',
         },
       ],
       context: {
         pageUrl: 'https://app.example.com/p',
-        selector: '[data-cypress-id="pricing-matrix-feature-card"] > td:nth-of-type(2)',
+        selector: '[data-cypress-id="feature-card"] > td:nth-of-type(2)',
         tag: 'td',
         domPath: 'main > td',
         boundingBox: { x: 1, y: 2, width: 3, height: 4 },
@@ -705,16 +705,13 @@ describe('PinThreadLayer', () => {
     const meta = within(pop).getByTestId('pt-meta');
     expect(within(meta).getByText('#1')).toBeInTheDocument();
     expect(within(meta).getByText('Open', { selector: '.pt-chip' })).toBeInTheDocument();
-    expect(within(meta).getByRole('link', { name: /TICKET-34396/ })).toHaveAttribute(
+    expect(within(meta).getByRole('link', { name: /TICKET-128/ })).toHaveAttribute(
       'href',
-      'https://tracker.example.com/browse/TICKET-34396?focusedCommentId=9',
+      'https://tracker.example.com/browse/TICKET-128?focusedCommentId=9',
     );
     expect(within(meta).getByText('staging')).toBeInTheDocument();
-    const el = within(meta).getByText('td · pricing-matrix-feature-card');
-    expect(el.closest('.pt-tag')).toHaveAttribute(
-      'title',
-      expect.stringContaining('pricing-matrix-feature-card'),
-    );
+    const el = within(meta).getByText('td · feature-card');
+    expect(el.closest('.pt-tag')).toHaveAttribute('title', expect.stringContaining('feature-card'));
     expect(within(pop).getByText('1 of 2')).toBeInTheDocument();
     // resolve is a compact icon button with a tooltip
     const resolve = within(pop).getByRole('button', { name: 'Resolve' });
