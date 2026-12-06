@@ -106,16 +106,30 @@ export interface PinPosition {
   readonly detached: boolean;
 }
 
+/**
+ * Document-space origin of the pinthread root (it is absolutely positioned at the body's origin). Measuring against it,
+ * not against window scroll, keeps pins right when a modal library freezes the page (body position:fixed + negative top).
+ */
+export function rootOrigin(doc: Document): { readonly x: number; readonly y: number } {
+  const root = doc.querySelector('[data-pinthread-root]');
+  const win = doc.defaultView;
+  if (root) {
+    const rect = root.getBoundingClientRect();
+    return { x: -rect.left || 0, y: -rect.top || 0 };
+  }
+  return { x: win?.scrollX ?? 0, y: win?.scrollY ?? 0 };
+}
+
 /** Where to draw a pin now. Follows the element when it exists and is laid out; otherwise detached at the stored point. */
 export function pinPosition(anchor: PinAnchor, doc: Document): PinPosition {
   const el = resolveElement(anchor.selector, doc);
   if (el) {
     const rect = el.getBoundingClientRect();
     if (rect.width > 0 || rect.height > 0) {
-      const win = doc.defaultView;
+      const origin = rootOrigin(doc);
       return {
-        x: rect.left + (win?.scrollX ?? 0) + anchor.offsetX * rect.width,
-        y: rect.top + (win?.scrollY ?? 0) + anchor.offsetY * rect.height,
+        x: rect.left + origin.x + anchor.offsetX * rect.width,
+        y: rect.top + origin.y + anchor.offsetY * rect.height,
         detached: false,
       };
     }

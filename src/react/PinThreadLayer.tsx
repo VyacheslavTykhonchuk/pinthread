@@ -4,6 +4,7 @@ import {
   DEFAULT_ANCHOR_ATTRIBUTES,
   anchorFromPoint,
   pinPosition,
+  rootOrigin,
   type PinPosition,
 } from '../core/anchor';
 import { colorFor, initials } from '../core/avatar';
@@ -98,8 +99,7 @@ let tempSeq = 0;
 const tempId = (prefix: string): string => `tmp-${prefix}-${++tempSeq}`;
 
 function popoverStyle(pos: PinPosition): React.CSSProperties {
-  const scrollX = window.scrollX;
-  const scrollY = window.scrollY;
+  const { x: scrollX, y: scrollY } = rootOrigin(document);
   const right = pos.x + 24 + POPOVER_WIDTH <= scrollX + window.innerWidth - 8;
   return {
     left: right ? pos.x + 24 : Math.max(scrollX + 8, pos.x - 22 - POPOVER_WIDTH),
@@ -157,6 +157,26 @@ interface HoverTarget {
   readonly height: number;
   readonly label: string;
 }
+
+/** Events that stop at the pinthread root so a host modal never treats our UI as an outside interaction. */
+const ISOLATED_EVENTS: readonly string[] = [
+  'pointerdown',
+  'mousedown',
+  'touchstart',
+  'focusin',
+  'focusout',
+  'wheel',
+  'touchmove',
+];
+
+const PRESS_EVENTS: readonly string[] = [
+  'pointerdown',
+  'pointerup',
+  'mousedown',
+  'mouseup',
+  'touchstart',
+  'touchend',
+];
 
 /** A short name for the hover label: <tag> plus the first identifying attribute (or aria-label). */
 function elementLabel(el: Element, attributes: readonly string[]): string {
@@ -237,7 +257,29 @@ function Layer(props: PinThreadLayerProps) {
     el.setAttribute('data-pinthread-root', '');
     document.body.appendChild(el);
     setRootEl(el);
+    // Modal libraries (Radix Dialog / Sheet, vaul, MUI) dismiss on a pointer or focus move "outside" their content, trap
+    // focus and block wheel scroll outside it. Our UI is outside by design, so these events must stop at our root.
+    const stop = (event: Event) => event.stopPropagation();
+    for (const type of ISOLATED_EVENTS) el.addEventListener(type, stop);
+    // The same libraries mark every body sibling aria-hidden; keep our UI reachable for assistive tech.
+    // A focus trap refocuses its own content when focus leaves it: the leaving side (focusout on its element, target
+    // outside it) is not inside our root, so intercept it on the way down.
+    const keepFocus = (event: FocusEvent) => {
+      const next = event.relatedTarget;
+      if (next instanceof Node && el.contains(next)) event.stopPropagation();
+    };
+    window.addEventListener('focusout', keepFocus, true);
+    const unhide = () => {
+      if (el.hasAttribute('aria-hidden')) el.removeAttribute('aria-hidden');
+      if (el.hasAttribute('inert')) el.removeAttribute('inert');
+    };
+    const hiding = new MutationObserver(unhide);
+    hiding.observe(el, { attributes: true, attributeFilter: ['aria-hidden', 'inert'] });
+    unhide();
     return () => {
+      for (const type of ISOLATED_EVENTS) el.removeEventListener(type, stop);
+      window.removeEventListener('focusout', keepFocus, true);
+      hiding.disconnect();
       el.remove();
       setRootEl(null);
     };
@@ -341,8 +383,8 @@ function Layer(props: PinThreadLayerProps) {
       }
       const rect = el.getBoundingClientRect();
       setHover({
-        x: rect.left + window.scrollX,
-        y: rect.top + window.scrollY,
+        x: rect.left + rootOrigin(document).x,
+        y: rect.top + rootOrigin(document).y,
         width: rect.width,
         height: rect.height,
         label: elementLabel(el, labels),
@@ -352,9 +394,16 @@ function Layer(props: PinThreadLayerProps) {
       last = { x: event.clientX, y: event.clientY };
       if (!frame) frame = window.requestAnimationFrame(measure);
     };
+    // While placing a comment, a press anywhere in the app must not reach the app (a drawer would close on an outside press).
+    const swallow = (event: Event) => {
+      const target = event.target;
+      if (target instanceof Element && !rootEl.contains(target)) event.stopPropagation();
+    };
+    for (const type of PRESS_EVENTS) window.addEventListener(type, swallow, true);
     document.addEventListener('mousemove', onMove, true);
     document.addEventListener('click', onClick, true);
     return () => {
+      for (const type of PRESS_EVENTS) window.removeEventListener(type, swallow, true);
       if (frame) window.cancelAnimationFrame(frame);
       setHover(null);
       document.documentElement.classList.remove('pt-commenting');
@@ -367,9 +416,14 @@ function Layer(props: PinThreadLayerProps) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        // The popover's open overflow menu closes first (it handles this same Escape).
+        if (document.querySelector('.pt-root .pt-menu')) return;
+        // Handled here first (window capture) so the same Escape does not also close the host's drawer.
+        const handled = draft || commenting || selectedId;
         if (draft) setDraft(null);
         else if (commenting) setCommenting(false);
         else if (selectedId) setSelectedId(null);
+        if (handled) event.stopPropagation();
         return;
       }
       if (isTypingTarget(event.target)) return;
@@ -383,8 +437,8 @@ function Layer(props: PinThreadLayerProps) {
         setCommenting((value) => !value);
       }
     };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [cycleParsed, commentParsed, platform, dock, user, draft, commenting, selectedId]);
 
   const selected = useMemo(
@@ -412,7 +466,8 @@ function Layer(props: PinThreadLayerProps) {
       if (
         pos &&
         !pos.detached &&
-        (pos.y < window.scrollY + 80 || pos.y > window.scrollY + window.innerHeight - 120)
+        (pos.y < rootOrigin(document).y + 80 ||
+          pos.y > rootOrigin(document).y + window.innerHeight - 120)
       ) {
         window.scrollTo({ top: Math.max(0, pos.y - 200), behavior: 'smooth' });
       }
@@ -585,7 +640,7 @@ function Layer(props: PinThreadLayerProps) {
           <span
             className="pt-hover-label"
             style={
-              hover.y < window.scrollY + 28
+              hover.y < rootOrigin(document).y + 28
                 ? { top: '100%', bottom: 'auto', marginTop: 2, marginBottom: 0 }
                 : undefined
             }

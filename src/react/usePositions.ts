@@ -22,6 +22,19 @@ export function usePositions(
         bump();
       });
     };
+    // A drawer slides in through a CSS transition/animation that raises no DOM mutation: follow it frame by frame for a moment.
+    let burstUntil = 0;
+    const burst = () => {
+      burstUntil = Date.now() + 700;
+      const step = () => {
+        bump();
+        if (Date.now() < burstUntil) frame = window.requestAnimationFrame(step);
+        else frame = 0;
+      };
+      if (!frame) frame = window.requestAnimationFrame(step);
+    };
+    document.addEventListener('transitionend', schedule, true);
+    document.addEventListener('animationend', schedule, true);
     window.addEventListener('resize', schedule);
     window.addEventListener('scroll', schedule, true);
     const resize = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null;
@@ -29,7 +42,13 @@ export function usePositions(
     const mutation = new MutationObserver((records) => {
       // Our own UI changing must not trigger a re-measure loop.
       if (records.every((r) => r.target instanceof Element && r.target.closest('.pt-root'))) return;
-      schedule();
+      if (
+        records.some(
+          (r) => r.type === 'childList' && (r.addedNodes.length > 0 || r.removedNodes.length > 0),
+        )
+      )
+        burst();
+      else schedule();
     });
     mutation.observe(document.body, {
       childList: true,
@@ -39,6 +58,8 @@ export function usePositions(
     });
     return () => {
       if (frame) window.cancelAnimationFrame(frame);
+      document.removeEventListener('transitionend', schedule, true);
+      document.removeEventListener('animationend', schedule, true);
       window.removeEventListener('resize', schedule);
       window.removeEventListener('scroll', schedule, true);
       resize?.disconnect();

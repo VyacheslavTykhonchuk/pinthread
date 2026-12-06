@@ -10,7 +10,7 @@ const DARK = `--pt-accent:#6f8cff;--pt-accent-fg:#0d0d14;--pt-bg:#1b1b23;--pt-bg
 --pt-ok:#6fd7a1;--pt-ok-bg:#16301f;--pt-shadow:0 24px 64px rgba(0,0,0,.6);--pt-pin-ring:#1b1b23;--pt-code-bg:#0f0f15;--pt-code-fg:#d6d6e2;--pt-input-border:#3a3a49;`;
 
 export const CSS = `
-.pt-root{${LIGHT}position:absolute;left:0;top:0;width:0;height:0;z-index:2147483000;font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--pt-fg);-webkit-font-smoothing:antialiased}
+.pt-root{${LIGHT}pointer-events:auto;position:absolute;left:0;top:0;width:0;height:0;z-index:2147483000;font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--pt-fg);-webkit-font-smoothing:antialiased}
 .pt-root[data-theme="dark"]{${DARK}}
 @media (prefers-color-scheme:dark){.pt-root[data-theme="auto"]{${DARK}}}
 .pt-root *{box-sizing:border-box}

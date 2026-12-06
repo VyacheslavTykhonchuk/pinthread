@@ -184,10 +184,10 @@ export function ThreadPopover({
       }
     };
     document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey, true);
+    window.addEventListener('keydown', onKey, true);
     return () => {
       document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keydown', onKey, true);
     };
   }, [menu]);
 

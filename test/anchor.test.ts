@@ -1,4 +1,10 @@
-import { anchorFromPoint, computeSelector, pinPosition, resolveElement } from '../src/core/anchor';
+import {
+  anchorFromPoint,
+  computeSelector,
+  pinPosition,
+  resolveElement,
+  rootOrigin,
+} from '../src/core/anchor';
 
 function box(el: Element, rect: { left: number; top: number; width: number; height: number }) {
   el.getBoundingClientRect = () =>
@@ -93,5 +99,20 @@ describe('anchorFromPoint and pinPosition', () => {
     expect(pinPosition(anchor, document)).toEqual({ x: 150, y: 220, detached: true });
     el.remove();
     expect(pinPosition(anchor, document).detached).toBe(true);
+  });
+});
+
+describe('rootOrigin', () => {
+  it('measures against the pinthread root, so a frozen page (body fixed, negative top) still places pins right', () => {
+    const root = document.createElement('div');
+    root.setAttribute('data-pinthread-root', '');
+    document.body.appendChild(root);
+    box(root, { left: 0, top: -300, width: 0, height: 0 });
+    expect(rootOrigin(document)).toEqual({ x: 0, y: 300 });
+    const el = document.getElementById('target')!;
+    box(el, { left: 100, top: 200, width: 200, height: 40 });
+    const anchor = { selector: '#target', offsetX: 0.5, offsetY: 0.5, pageX: 0, pageY: 0 };
+    expect(pinPosition(anchor, document)).toEqual({ x: 200, y: 520, detached: false });
+    root.remove();
   });
 });

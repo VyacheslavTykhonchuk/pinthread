@@ -153,6 +153,64 @@ describe('PinThreadLayer', () => {
     expect(document.documentElement).not.toHaveClass('pt-commenting');
   });
 
+  describe('inside a modal overlay (drawer / sheet)', () => {
+    it('keeps pointer, focus, wheel and Escape away from the host overlay and stays reachable', async () => {
+      const storage = memoryStorage([thread('t1', 1)]);
+      const { user } = setup(storage);
+      const pin = await screen.findByRole('button', { name: 'Open thread 1' });
+      const root = document.querySelector('[data-pinthread-root]')!;
+      const seen: string[] = [];
+      const host = (e: Event) => seen.push(e.type);
+      for (const type of ['pointerdown', 'mousedown', 'focusin', 'wheel'])
+        document.addEventListener(type, host);
+      await user.click(pin);
+      root.dispatchEvent(new WheelEvent('wheel', { bubbles: true }));
+      // A drawer's Escape handler (document, capture) must not see the Escape that closed our popover.
+      const escape = vi.fn();
+      document.addEventListener('keydown', escape, true);
+      await user.keyboard('{Escape}');
+      document.removeEventListener('keydown', escape, true);
+      for (const type of ['pointerdown', 'mousedown', 'focusin', 'wheel'])
+        document.removeEventListener(type, host);
+      expect(seen).toEqual([]);
+      expect(escape).not.toHaveBeenCalled();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('re-enables pointer events and strips aria-hidden/inert that a modal puts on body siblings', async () => {
+      setup(memoryStorage());
+      await screen.findByRole('toolbar', { name: 'Comments control' });
+      const root = document.querySelector('[data-pinthread-root]')!;
+      root.setAttribute('aria-hidden', 'true');
+      root.setAttribute('inert', '');
+      await waitFor(() => {
+        expect(root.hasAttribute('aria-hidden')).toBe(false);
+        expect(root.hasAttribute('inert')).toBe(false);
+      });
+    });
+
+    it('does not swallow Escape when there is nothing of ours to close (the host drawer closes normally)', async () => {
+      const { user } = setup(memoryStorage());
+      await screen.findByRole('toolbar', { name: 'Comments control' });
+      const escape = vi.fn();
+      document.addEventListener('keydown', escape, true);
+      await user.keyboard('{Escape}');
+      document.removeEventListener('keydown', escape, true);
+      expect(escape).toHaveBeenCalled();
+    });
+
+    it('swallows presses on the app while placing a comment, so a drawer is not dismissed', async () => {
+      const { user } = setup(memoryStorage());
+      await screen.findByRole('toolbar', { name: 'Comments control' });
+      const press = vi.fn();
+      document.addEventListener('pointerdown', press);
+      await user.click(screen.getByRole('button', { name: 'Comment' }));
+      await user.click(document.getElementById('other')!);
+      document.removeEventListener('pointerdown', press);
+      expect(press).not.toHaveBeenCalled();
+    });
+  });
+
   it('the page itself does not receive the click while commenting', async () => {
     const storage = memoryStorage();
     const { user } = setup(storage);

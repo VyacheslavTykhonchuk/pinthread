@@ -1,4 +1,5 @@
 // A neutral demo of pinthread with an in-memory storage (nothing leaves the browser). Query: ?theme=dark|light, ?mode=full|minimised, ?open=<n>.
+import * as Dialog from '@radix-ui/react-dialog';
 import { createRoot } from 'react-dom/client';
 import { PinThreadLayer } from '../../src';
 import type { CreateThreadInput, PinComment, PinThread, PinUser, StorageAdapter } from '../../src';
@@ -173,6 +174,46 @@ class MemoryStorage implements StorageAdapter {
       .filter((t) => t.comments.length > 0);
   }
 }
+
+// A modal side sheet (Radix Dialog: body pointer-events lock, focus trap, outside-click dismiss) to prove pins work inside overlays.
+function DetailsSheet() {
+  return (
+    <Dialog.Root>
+      <Dialog.Trigger
+        data-testid="open-sheet"
+        style={{ position: 'fixed', right: 24, top: 24, padding: '8px 14px', borderRadius: 8 }}
+      >
+        Review details
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay
+          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.4)', zIndex: 50 }}
+        />
+        <Dialog.Content
+          data-testid="sheet"
+          style={{
+            position: 'fixed',
+            top: 0,
+            right: 0,
+            bottom: 0,
+            width: 420,
+            padding: 24,
+            zIndex: 51,
+            background: '#fff',
+            color: '#15151c',
+            boxShadow: '-8px 0 24px rgba(0,0,0,.2)',
+          }}
+        >
+          <Dialog.Title data-testid="sheet-title">City review</Dialog.Title>
+          <Dialog.Description data-testid="sheet-body">12 missions on 4 routes.</Dialog.Description>
+          <input data-testid="sheet-input" placeholder="Name" />
+          <Dialog.Close data-testid="sheet-close">Close</Dialog.Close>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+createRoot(document.body.appendChild(document.createElement('div'))).render(<DetailsSheet />);
 
 const storage = new MemoryStorage();
 createRoot(document.getElementById('pinthread-demo')!).render(

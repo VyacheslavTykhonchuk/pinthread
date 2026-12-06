@@ -97,6 +97,10 @@ Selectors never use class names. Give important elements a stable attribute and 
 
 `data-testid` and `id` work too. Without any attribute the selector falls back to a short tag path (`main > section:nth-of-type(2) > …`), which survives re-renders but not restructuring; pins that can no longer be resolved are listed under **Detached** in the side list, not silently dropped.
 
+### Drawers, sheets and dialogs
+
+Pins, hover highlight and the thread popover work on elements inside modal overlays (Radix Dialog / Sheet, vaul, MUI Drawer). The layer keeps pointer, focus, wheel and Escape events away from the host's modal (so it neither closes nor steals focus), re-enables pointer events that a modal sets on `body`, and measures pins against its own root so a frozen page does not offset them. A pin whose element is not in the page (the drawer is closed) is hidden and listed under Detached; it returns when the drawer reopens. Proof: `scripts/e2e-overlay.mjs` against `examples/demo`.
+
 ## Storage
 
 `StorageAdapter` is six methods (`list`, `createThread`, `reply`, `setStatus`, `editComment`, `deleteComment`). Implement it over any API. `createRestAdapter` implements it for a plain REST backend with these routes (JSON):
