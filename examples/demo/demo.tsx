@@ -61,13 +61,13 @@ const seed: PinThread[] = [
     ],
     context: {
       pageUrl: `${location.origin}${location.pathname}`,
-      route: '/quotes/:id/clusters',
+      route: '/usage/:id/projects',
       selector: '[data-testid="cost-cell"]',
       tag: 'td',
       domPath: 'body > div > main > div > table > tbody > tr > td',
       textSnippet: '$3,910',
-      component: 'ClusterRow',
-      sourceFile: 'src/clusters/ClusterRow.tsx',
+      component: 'ProjectRow',
+      sourceFile: 'src/projects/ProjectRow.tsx',
       sourceLine: 48,
       boundingBox: { x: 812, y: 288, width: 112, height: 40 },
       viewport: { width: innerWidth, height: innerHeight },
@@ -79,13 +79,13 @@ const seed: PinThread[] = [
       {
         id: 'c2',
         author: ada,
-        body: 'This cost jumped by 12% after I added the second mission. Is that the printing step?',
+        body: 'This cost jumped by 12% after I added the second deployment. Is that the extra build minutes?',
         createdAt: ago(75),
       },
       {
         id: 'c3',
         author: bob,
-        body: 'Yes, the new run crosses the 4,000 flyer tier. I will confirm with the vendor sheet.',
+        body: 'Yes, the new run crosses the 4,000 minute tier. I will confirm with the pricing sheet.',
         createdAt: ago(40),
       },
     ],
@@ -101,7 +101,7 @@ const seed: PinThread[] = [
       {
         id: 'c4',
         author: claude,
-        body: 'The purple cluster overlaps Harbour North on the map.',
+        body: 'The purple series overlaps Delta on the chart.',
         createdAt: ago(300),
       },
     ],
@@ -205,7 +205,9 @@ function DetailsSheet() {
           }}
         >
           <Dialog.Title data-testid="sheet-title">City review</Dialog.Title>
-          <Dialog.Description data-testid="sheet-body">12 missions on 4 routes.</Dialog.Description>
+          <Dialog.Description data-testid="sheet-body">
+            12 deployments across 4 regions.
+          </Dialog.Description>
           <input data-testid="sheet-input" placeholder="Name" />
           <Dialog.Close data-testid="sheet-close">Close</Dialog.Close>
         </Dialog.Content>
@@ -222,7 +224,7 @@ createRoot(document.getElementById('pinthread-demo')!).render(
     storage={storage}
     identity={{ getUser: () => ada }}
     theme={theme}
-    route="/quotes/:id/clusters"
+    route="/usage/:id/projects"
     app={{ name: 'demo-app', env: 'staging', commit: 'a1b2c3d' }}
     aiLoop={params.get('ai') === '1'}
     pollInterval={0}

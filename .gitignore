@@ -6,3 +6,4 @@ coverage
 examples/server/data
 .development
 examples/demo/dist
+.github/assets/hero-*.png
