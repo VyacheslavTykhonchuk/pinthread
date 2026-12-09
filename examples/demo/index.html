@@ -121,47 +121,47 @@
     <div class="app">
       <nav class="nav" data-testid="nav">
         <div class="brand">acme</div>
-        <a href="#">Projects</a><a href="#">Regions</a><a class="on" href="#">Quotes</a
-        ><a href="#">Studio</a><a href="#">Billing</a>
+        <a href="#">Projects</a><a href="#">Deployments</a><a class="on" href="#">Usage</a
+        ><a href="#">Team</a><a href="#">Billing</a>
       </nav>
       <main>
-        <h1 data-testid="title">Clusters</h1>
-        <p class="sub">Group the selected areas into missions. Review the cost before handoff.</p>
+        <h1 data-testid="title">Projects</h1>
+        <p class="sub">Usage and cost per project. Review before the monthly invoice.</p>
         <div class="card">
-          <table data-testid="clusters-table">
+          <table data-testid="usage-table">
             <thead>
               <tr>
-                <th>Cluster</th>
-                <th>Households</th>
-                <th>Missions</th>
+                <th>Project</th>
+                <th>Requests</th>
+                <th>Deployments</th>
                 <th>Cost</th>
                 <th>Status</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td>North Ridge A</td>
+                <td>Atlas</td>
                 <td>4,120</td>
                 <td>6</td>
                 <td>$3,480</td>
                 <td class="ok">Ready</td>
               </tr>
               <tr>
-                <td>North Ridge B</td>
+                <td>Beacon</td>
                 <td>3,870</td>
                 <td>5</td>
                 <td data-testid="cost-cell">$3,910</td>
                 <td class="warn">Review</td>
               </tr>
               <tr>
-                <td>Lakeside</td>
+                <td>Cobalt</td>
                 <td>5,240</td>
                 <td>8</td>
                 <td>$4,760</td>
                 <td class="ok">Ready</td>
               </tr>
               <tr>
-                <td>Harbour North</td>
+                <td>Delta</td>
                 <td>2,960</td>
                 <td>4</td>
                 <td>$2,640</td>
@@ -174,7 +174,7 @@
           class="card map"
           data-testid="map"
           role="img"
-          aria-label="Cluster map placeholder"
+          aria-label="Usage chart placeholder"
         ></div>
       </main>
     </div>
