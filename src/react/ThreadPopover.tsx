@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { copyText } from '../core/clipboard';
-import { threadsToJson, threadToMarkdown } from '../core/export';
+import { threadsToJson, threadToAgentPrompt, threadToMarkdown } from '../core/export';
 import { relativeTime } from '../core/time';
 import { STATUS_LABEL } from '../core/status';
 import type { PinArtifact, PinComment, PinThread, PinUser } from '../core/types';
@@ -59,9 +59,13 @@ function ContextBlock({ thread, aiLoop }: { thread: PinThread; aiLoop: boolean }
   const [copied, setCopied] = useState<string | null>(null);
   const c = thread.context;
   if (!c) return null;
-  const copy = async (what: 'markdown' | 'json') => {
+  const copy = async (what: 'agent' | 'markdown' | 'json') => {
     const ok = await copyText(
-      what === 'markdown' ? threadToMarkdown(thread) : threadsToJson([thread]),
+      what === 'agent'
+        ? threadToAgentPrompt(thread)
+        : what === 'markdown'
+          ? threadToMarkdown(thread)
+          : threadsToJson([thread]),
     );
     setCopied(ok ? what : 'failed');
     setTimeout(() => setCopied(null), 1800);
@@ -116,6 +120,9 @@ function ContextBlock({ thread, aiLoop }: { thread: PinThread; aiLoop: boolean }
           </div>
           {aiLoop && (
             <div className="pt-context-actions">
+              <button type="button" onClick={() => void copy('agent')}>
+                {copied === 'agent' ? 'Copied' : 'Copy for agent'}
+              </button>
               <button type="button" onClick={() => void copy('markdown')}>
                 {copied === 'markdown' ? 'Copied' : 'Copy for AI (Markdown)'}
               </button>
@@ -284,6 +291,14 @@ export function ThreadPopover({
                   )}
                   {aiLoop && thread.context && (
                     <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="pt-menu-item"
+                        onClick={() => void copy('agent', threadToAgentPrompt(thread))}
+                      >
+                        <CopyIcon /> Copy for agent
+                      </button>
                       <button
                         type="button"
                         role="menuitem"

@@ -14,7 +14,13 @@ export { captureContext, readReactInfo } from './core/context';
 export type { CaptureOptions } from './core/context';
 export { createScrubber, defaultScrubber } from './core/scrub';
 export type { Scrubber, ScrubberOptions } from './core/scrub';
-export { threadToMarkdown, threadsToMarkdown, threadsToJson } from './core/export';
+export {
+  threadToMarkdown,
+  threadToAgentPrompt,
+  threadsToMarkdown,
+  threadsToJson,
+} from './core/export';
+export type { AgentPromptOptions } from './core/export';
 export {
   DEFAULT_COMMENT_CHORD,
   DEFAULT_CYCLE_CHORD,
